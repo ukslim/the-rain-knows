@@ -1,4 +1,5 @@
 import { FILM, statuePicture, type Piece } from './main'; import { compose, strokesPicture, videoPicture } from './pictures';
+import { countOnce } from './analytics';
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const wait = (s: number) => new Promise(r => setTimeout(r, s * 1000));
 export class Ui {
@@ -23,7 +24,7 @@ export class Ui {
   certainty(v: number | null) { this.sure.classList.toggle('on', v !== null && this.known && !this.mode); if (v !== null) (this.sure.querySelector('b') as HTMLElement).style.transform = `scaleX(${v.toFixed(3)})`; }
   scrubber(on: boolean, nudged = false) { this.time.hidden = !on || !!this.mode; document.body.classList.toggle('timing', on && !this.mode); $('#nudge').textContent = nudged ? 'put them back' : 'nudge every drop'; }
   scrubPos(u: number) { if (!this.scrubbing) this.range.value = String(u); }
-  fallback() { const f = $('#fallback'); f.hidden = false; void f.querySelector('video')!.play().catch(() => 0); for (const s of ['#bar', '#again', '#how', '#made', '#snd', '#sure', '#time', '#say']) $(s).hidden = true; }
+  fallback() { countOnce('no-webgpu', 'no WebGPU, saw the recording'); const f = $('#fallback'); f.hidden = false; void f.querySelector('video')!.play().catch(() => 0); for (const s of ['#bar', '#again', '#how', '#made', '#snd', '#sure', '#time', '#say']) $(s).hidden = true; }
 
   bind(p: Piece) {
     this.p = p; const c = $<HTMLCanvasElement>('#c'), nd = (e: PointerEvent): [number, number] => [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2]; let act: null | 'touch' | 'look' | 'draw' = null, lx = 0, ly = 0;
@@ -42,18 +43,18 @@ export class Ui {
     addEventListener('wheel', e => { if (p.phase === 'hold') { e.preventDefault(); this.hush(); p.scrubAt(Math.min(1, Math.max(0, p.scrubU + (e.deltaX - e.deltaY) * -0.0006))); } }, { passive: false });
     this.range.addEventListener('pointerdown', () => { this.scrubbing = true; }); addEventListener('pointerup', () => { this.scrubbing = false; });
     this.range.addEventListener('input', () => { this.hush(); p.scrubAt(+this.range.value); });
-    $('#nudge').addEventListener('click', () => p.nudge());
+    $('#nudge').addEventListener('click', () => { p.nudge(); countOnce('nudged', 'nudged every drop'); });
     this.snd.addEventListener('click', () => this.sound(this.snd.getAttribute('aria-pressed') !== 'true'));
     this.bar.addEventListener('click', e => { const d = (e.target as HTMLElement).dataset.do; if (!d) return; if (!this.soundTouched) this.sound(true); if (d === 'write') this.enter('write'); if (d === 'draw') this.enter('draw'); if (d === 'face') void this.face(); });
     $('#again').addEventListener('click', e => { const a = (e.target as HTMLElement).dataset.act; if (!a) return; if (!this.soundTouched) this.sound(true); if (a === 'film') { if (p.phase === 'film') return; p.request([FILM]); } else void statuePicture().then(s => p.request([s])); this.hush(); void this.say('On its way.', 2.5); });
-    $('#write').addEventListener('submit', e => { e.preventDefault(); const i = $<HTMLInputElement>('#write input'), v = i.value.trim(); i.blur(); this.leave(); if (v) { p.request(compose(v)); i.value = ''; this.ordered(); this.offer(v); } });
+    $('#write').addEventListener('submit', e => { e.preventDefault(); const i = $<HTMLInputElement>('#write input'), v = i.value.trim(); i.blur(); this.leave(); if (v) { countOnce('wrote', 'wrote something'); p.request(compose(v)); i.value = ''; this.ordered(); this.offer(v); } });
     $('#cancel').addEventListener('click', () => this.leave());
-    $('#go').addEventListener('click', () => { if (this.mode === 'draw') { const s = this.strokes.filter(s => s.length); this.leave(); if (s.length) { p.request([strokesPicture(s)]); this.ordered(); } } else if (this.mode === 'face') { const v = $<HTMLVideoElement>('#mirror video'); if (!v.videoWidth) return; const pic = videoPicture(v); this.leave(); p.request([pic]); this.ordered(); } });
+    $('#go').addEventListener('click', () => { if (this.mode === 'draw') { const s = this.strokes.filter(s => s.length); this.leave(); if (s.length) { countOnce('drew', 'drew something'); p.request([strokesPicture(s)]); this.ordered(); } } else if (this.mode === 'face') { const v = $<HTMLVideoElement>('#mirror video'); if (!v.videoWidth) return; const pic = videoPicture(v); this.leave(); countOnce('face', 'asked for their face'); p.request([pic]); this.ordered(); } });
     addEventListener('keydown', e => { if (e.key === 'Escape') this.leave(); if ((e.target as HTMLElement).tagName === 'INPUT') return; if (e.key === 'm') this.sound(this.snd.getAttribute('aria-pressed') !== 'true'); if (e.key.startsWith('Arrow') && p.phase === 'hold') this.hush(); if (e.key === 'ArrowLeft') p.scrubAt(p.scrubU - .02); if (e.key === 'ArrowRight') p.scrubAt(p.scrubU + .02); });
     document.addEventListener('visibilitychange', () => { const a = p.rain.ctx; if (a) void (document.hidden ? a.suspend() : a.resume()); });
     addEventListener('resize', () => this.paint());
     const how = $('#how'), why = $<HTMLElement>('#why'), tell = (on: boolean) => { why.hidden = !on; how.setAttribute('aria-expanded', String(on)); how.textContent = on ? 'Close' : 'How?'; }; how.addEventListener('click', () => tell(!!why.hidden)); c.addEventListener('pointerdown', () => tell(false)); addEventListener('keydown', e => { if (e.key === 'Escape') tell(false); });
-    let sent = ''; try { sent = decodeURIComponent(location.hash.slice(1)).slice(0, 60).trim(); } catch { /* not ours */ } if (sent) p.request(compose(sent));
+    let sent = ''; try { sent = decodeURIComponent(location.hash.slice(1)).slice(0, 60).trim(); } catch { /* not ours */ } if (sent && sent !== 'toggle-goatcounter') { countOnce('sent-words', 'opened a link with words in it'); p.request(compose(sent)); }
   }
   /** A message in the rain can be sent to someone: the link carries the words, and their machine works out the storm. */
   private offer(v: string) { const b = $('#share'); b.hidden = false; b.textContent = 'Copy link'; const url = location.href.split('#')[0] + '#' + encodeURIComponent(v); b.onclick = async () => { try { await navigator.clipboard.writeText(url); b.textContent = 'Link copied'; } catch { location.hash = encodeURIComponent(v); b.textContent = 'Link is in the address bar'; } setTimeout(() => { b.textContent = 'Copy link'; }, 3000); }; }

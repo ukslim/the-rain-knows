@@ -88,3 +88,12 @@ Real camera (mock footage only), Safari/Firefox/Windows/phones, and the sound by
   Rerunning one storm with each half silenced (tools/ablate.mjs) showed a portrait with a shattered face, and a broken mask. Both texts now say that.
 - Hosts that can't serve part of a file (python's http.server, for one) break seeking, so there the page fetches everything first.
 - Not tested: Safari, Firefox, real phones, and the voice by a human ear.
+
+## 9. Publishing (2026-12-25)
+- At the user's request, so the brief's "don't publish" and "no runtime network calls" no longer hold: the published pages load GoatCounter. If it is blocked, nothing else changes.
+- Conventions follow the user's other sites: same GoatCounter account, workflow, Unlicense, head tags and 404 page.
+- **GoatCounter is told that somebody wrote or drew, never what.** Words in a link sit after the `#`, which its script doesn't send.
+- **Commit addresses.** The history was rewritten before the first push to use GitHub's no-reply address instead of a private one.
+- **Unused pictures removed**, from the history as well: a hare, the Mona Lisa and a photograph of the Moon, whose licence I couldn't establish.
+- **The Lincoln scan is CC0**, according to the Smithsonian's own open-access API (record NPG.71.26, both the images and the 3D model). That settles the doubt raised by the file's metadata.
+- Icons and share cards are drawn by tools/siteart.mjs from frames of the piece.

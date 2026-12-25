@@ -133,7 +133,7 @@ def run(name,T):
     for i,b in enumerate(big):
         out.paste(b.resize((W,W),Image.LANCZOS),(i*(W+20),2*W+100))
     d.text((0,2*W+75),'oblique renders (az/el 37/24, 58/12, 22/45)',0,font)
-    out.save(f'/Users/john.hartnup/git/anything/proto/b/{name}.png'); render(V,37,24,900).save(f'/Users/john.hartnup/git/anything/proto/b/{name}_oblique.png')
+    out.save(f'proto/b/{name}.png'); render(V,37,24,900).save(f'proto/b/{name}_oblique.png')
 
 run('abc',[text(c,'Arial Black.ttf') for c in 'ABC'])
 run('heart_star_cat',[heart(),star(),cat()])

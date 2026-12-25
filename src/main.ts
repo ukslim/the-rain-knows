@@ -1,6 +1,7 @@
 import './style.css';
 import { Pool } from './pool'; import { Renderer, type Shot, type V3 } from './render'; import TargetWorker from './target.worker?worker';
 import { Rain } from './audio'; import { Ui } from './ui'; import { CAP } from './phys'; import { loadFilm, loadStatue, statueGap, type Film, type Statue } from './acts'; import { clockPicture, imagePicture, textPicture, type Picture } from './pictures';
+import { countMinutes } from './analytics';
 
 /** Where the viewer must stand for the picture. The planner bends light for exactly this eye. */
 const HERO: Shot = { eye: [0, 3.5, 1.1], at: [0, -0.62, 0.14], fov: 0.79 };
@@ -149,7 +150,7 @@ export class Piece {
 }
 
 async function boot() {
-  const ui = new Ui(), fail = (why: string) => { console.warn(why); ui.fallback(); }; if (!navigator.gpu) return fail('no WebGPU');
+  const ui = new Ui(), fail = (why: string) => { console.warn(why); ui.fallback(); }; countMinutes(); if (!navigator.gpu) return fail('no WebGPU');
   const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null); if (!ad || ad.limits.maxStorageBuffersPerShaderStage < 8) return fail('no suitable GPU');
   const dev = await ad.requestDevice().catch(() => null); if (!dev) return fail('no device');
   dev.onuncapturederror = e => console.error('GPU', e.error.message);

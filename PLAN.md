@@ -7,3 +7,5 @@ Piece: **The Rain Knows**. See DECISIONS.md (why), MAKING_OF.md (story), brief.m
 Tests: tools/act.mjs (interactions), play.mjs (timeline), soak.mjs, fallback.mjs, film.mjs (deterministic render).
 ## The making-of film: done
 `making.html`, `src/making/`, `movie/`. How to rebuild: end of MAKING_OF.md. Exported mp4 and subtitles are in `export/` (not in git).
+## Published
+https://john.hartnup.uk/the-rain-knows/ from github.com/ukslim/the-rain-knows, by .github/workflows/pages.yml on every push to main. Icons and share cards: tools/siteart.mjs. Visit counting: src/analytics.ts and vite.config.ts.
