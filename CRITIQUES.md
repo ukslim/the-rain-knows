@@ -18,5 +18,16 @@ Judged from full-size frames, not by watching live motion or listening. Tools: t
 7. **Clean (B).** Rebuilt production site: touch, late touch, nudge, scrub, write, draw, face (mock camera), later pictures,
    fallback film (re-rendered), phone portrait, 2 minutes at 60 fps (p99 16.8 ms). All frames opened.
 
+Second push (the horse and the head):
+
+8. **Seven flaws.** Horse at full speed 47 fps at retina (invisible lens tracing); captions lost against beads and bright water; Draw opened
+   mid-film left the horse running underneath; captions and time slider across the picture on a sideways phone; the light shaft's edge
+   read as a seam behind the head; frames dropped while the head gathered and hung; the fallback film invited people to touch it
+   and lacked the new acts. All fixed.
+9. **Clean (A).** Production build, untouched from load, desktop and phone portrait: girl 10 s, horse 31 s, head 67 s, portrait 84 s.
+10. **Clean (B).** Production build: touch, late touch, nudge, scrub, write, draw, face (mock camera); writing and drawing mid-film;
+   walking round the head, writing while it hangs, nudging it; phone; fallback film.
+Every act measured alone: median 16.7 ms, 95th percentile 17.7 ms, at 2880x1620 and (before the last, lighter tweak) 3840x2160.
+
 Accepted, not flaws: faces are a little mask-like (about 96 half-waves across the pool is all the detail rain can carry);
 a late touch leaves a scar on purpose.

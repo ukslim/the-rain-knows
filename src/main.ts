@@ -124,7 +124,7 @@ export class Piece {
     }
     for (let k = Math.max(1, Math.ceil(Math.abs(to - this.s) / 0.2)), a = this.s, i = 1; i <= k; i++) this.pool.advance(enc, a + (to - a) * i / k);
     this.s = to; this.rate += (rate - this.rate) * damp(18, dt);
-    if (this.phase === 'storm' || this.phase === 'hang' || (this.phase === 'fall' && this.T - this.s > .1)) { this.pool.think(enc, clamp(Math.round(this.thinkRate * dt * (this.phase === 'hang' ? 1.5 : this.phase !== 'storm' ? 1 : this.statue ? .6 : this.since < 1 ? 1.4 : 1)), 1, 10), AIR - 0.02, this.bump); this.bump = 0; void this.pool.peek(); this.err += (this.pool.err - this.err) * damp(8, dt); }
+    if (this.phase === 'storm' || this.phase === 'hang' || (this.phase === 'fall' && this.T - this.s > .1)) { this.pool.think(enc, clamp(Math.round(this.thinkRate * dt * (this.phase !== 'storm' ? 1 : this.statue ? .6 : this.since < 1 ? 1.4 : 1)), 1, 10), AIR - 0.02, this.bump); this.bump = 0; void this.pool.peek(); this.err += (this.pool.err - this.err) * damp(8, dt); }
     const left = this.T - this.s, p = this.phase; this.storm += ((p === 'storm' ? clamp(this.since / 2.2) : p === 'hold' || p === 'replay' || p === 'film' ? 1 : 0) - this.storm) * damp(1.6, dt);
     const conv = p === 'film' ? .55 : p === 'hang' ? 1 : p === 'fall' ? .8 : p === 'storm' ? clamp(1 - left / 2.4) * clamp(1.3 - this.err) : p === 'hold' ? clamp(1 - Math.abs(left) * 4) * (this.nudged ? .1 : 1) : p === 'release' ? clamp(1 - this.since / 3) : 0;
     this.rain.set({ rate: this.rate, density: lerp(170, 1000, this.storm), converge: conv, hold: p === 'hang' ? 1 : p === 'hold' && !this.nudged ? clamp(1 - Math.abs(left) * 12) : 0 });

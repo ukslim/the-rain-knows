@@ -71,7 +71,9 @@ fn fres(c:f32)->f32{ let x=clamp(1.-c,0.,1.); return .02+.98*x*x*x*x*x; }
 fn shaft(ro:vec3f,rd:vec3f,tmax:f32)->vec3f{ // mist in the column of daylight
   let inv=1./rd; let a=(vec3f(-W,0.,-W)-ro)*inv; let b=(vec3f(W,RY,W)-ro)*inv; let n=min(a,b); let f=max(a,b);
   let t0=max(max(n.x,max(n.y,n.z)),0.); let t1=min(min(f.x,min(f.y,f.z)),tmax); let l=max(t1-t0,0.);
-  let m=ro+rd*(t0+l*.5); let v=.75+.5*fbm(vec2f(m.x*.8+m.z*.6,m.y*.7+cam.s*.25)); return vec3f(1.05,1.12,1.22)*l*v*(.008+.008*cam.storm)*(.55+.45*m.y/RY);
+  let m=ro+rd*(t0+l*.5); let v=.75+.5*fbm(vec2f(m.x*.8+m.z*.6,m.y*.7+cam.s*.25)); var thick=0.; // thins towards the sides, or the column's edge shows as a seam. Three Gauss points integrate it exactly.
+  for(var i=-1;i<=1;i++){ let g=(m+rd*l*.5*.7745967*f32(i))/W; let c=max(1.-g.xz*g.xz,vec2f(0.)); thick+=c.x*c.y*select(5.,8.,i==0)/18.; }
+  return vec3f(1.05,1.12,1.22)*l*v*thick*1.6*(.008+.008*cam.storm)*(.55+.45*m.y/RY);
 }
 /** Everything except falling drops. */
 fn world(ro:vec3f,rd:vec3f,jit:f32,px:f32)->vec3f{ // px: angular size of a pixel, 0 = don't filter

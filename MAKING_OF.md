@@ -29,6 +29,7 @@
 - `notes/horse-unseen-waves.png`: solved for coarse waves only, so the fine ones the solver couldn't see turned the horse into frogspawn.
 - One bake pushed 14 GB into swap. Rewritten with the gradient derived by hand: under 1 GB and faster.
 - Two thirds of the drops shrank to nothing. They are now recycled to wherever the pictures most want a push.
+- The horse at full speed ran at 47 fps on a retina screen: every blurred streak was still being traced as a glass ball, then painted over. Not doing that: 60.
 - `notes/head-stipple.png`: Lincoln in 4,900 dots, before any physics.
 - `notes/head-who-paints-it.png`: does the head really paint the portrait, or does the ordinary rain? Relative error with head only 1.07, rain
   only 0.96 (1 = no picture), together 0.50. With only 300 ordinary drops left (right-hand panel) the head does nearly all of it.
@@ -39,4 +40,4 @@
 - 4,500 drops x 4 unknowns each, 7,323 wave modes, ~170 planning rounds/s alongside rendering
 - 60 fps at 2733x1537. 7-minute soak, 19 pictures: median 16.7 ms, 99th percentile 16.8 ms, JS heap flat at ~4-6 MB
   (four ~0.8 s stalls, each right after the test harness took a screenshot)
-- First picture about 9.5 s after page load. 22 KB of gzipped JavaScript, no runtime libraries.
+- First picture about 9.5 s after page load. 27 KB of gzipped JavaScript, no runtime libraries.

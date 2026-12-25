@@ -61,5 +61,7 @@ Real camera (mock footage only), Safari/Firefox/Windows/phones, and the sound by
 - **Sculpture.** Drops hanging in the air are a stipple of Lincoln's life mask. Height is landing time, so the shape fixes when each lands. Each may
   stray 3 mm. Solved live, like the still pictures. Shading is a cheat: each bead is lit as the surface it lies on would be, and
   beads on the far side are dimmed. A real cloud of drops would be see-through.
+- Mist in the light shaft thins towards its sides. A uniform column is the simpler truth, but edge-on it looked like a rendering fault.
+- Fallback film re-recorded with the new acts: 68 s, 7.9 MB, loaded only when WebGPU is missing. Prompts to touch or drag are left out of it.
 - Order: Pearl, horse, head, then the rest. The strongest three come first.
 - Rejected: a 3D galloping horse in the air (no free animated model I trusted), a viewer's own head in 3D (needs a face-depth library).
