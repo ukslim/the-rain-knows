@@ -1,0 +1,143 @@
+/** The living pool: spectral water, the drop ring, and the planner that conspires with the rain. */
+import { CAP, L, M, REFR, buildModes, type Modes } from './phys';
+import poolSrc from './pool.wgsl?raw';
+import synthSrc from './synth.wgsl?raw';
+import causticSrc from './caustic.wgsl?raw';
+
+export interface Plan { T: number; lo: number; count: number; start: number }
+const DS = 8; // floats per drop
+export class Pool {
+  modes: Modes = buildModes();
+  drops: GPUBuffer; state: GPUBuffer; surf: GPUTexture; caustic: GPUTexture;
+  s = 0;                       // simulation time held in `state`
+  head = 0;                    // next free ring slot
+  plan: Plan | null = null;
+  budget = 300;
+  err = 1; iters = 0; private reading = false;
+  private bufs: Record<string, GPUBuffer> = {};
+  private pipes: Record<string, GPUComputePipeline> = {};
+  private uni: GPUBuffer; private ustage = 0; private poolBG: GPUBindGroup; private synBG: GPUBindGroup;
+  private cPipe: GPURenderPipeline; private cBG: GPUBindGroup; private zero = new Uint32Array(1);
+  private typical = 0.0052;
+  static readonly CAUSTIC = 1024;
+
+  constructor(private dev: GPUDevice) {
+    const K = this.modes.count, S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
+    const buf = (n: string, size: number, usage = S) => (this.bufs[n] = dev.createBuffer({ label: n, size, usage }));
+    const modes = buf('modes', K * 32); const a = new ArrayBuffer(K * 32), f = new Float32Array(a), i = new Uint32Array(a), q = this.modes;
+    for (let j = 0; j < K; j++) { i[j * 8] = q.m[j]; i[j * 8 + 1] = q.n[j]; f.set([q.w[j], q.gam[j], q.g[j], q.k2[j], q.W2[j], 0], j * 8 + 2); }
+    dev.queue.writeBuffer(modes, 0, a);
+    this.drops = buf('drops', CAP * DS * 4); this.state = buf('state', K * 8);
+    buf('goal', K * 8); buf('resid', K * 4); buf('tab', M * CAP * 16); buf('adam', CAP * 32); buf('ctl', 32); buf('hits', 4096);
+    this.uni = dev.createBuffer({ size: 256 * 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const names = ['modes', 'drops', 'state', 'goal', 'resid', 'tab', 'adam', 'ctl', 'hits'];
+    const bgl = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: 4, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 48 } },
+      ...names.map((n, k) => ({ binding: k + 1, visibility: 4, buffer: { type: (n === 'modes' ? 'read-only-storage' : 'storage') as GPUBufferBindingType } }))] });
+    this.poolBG = dev.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: this.uni, size: 48 } }, ...names.map((n, k) => ({ binding: k + 1, resource: { buffer: this.bufs[n] } }))] });
+    const mod = dev.createShaderModule({ code: poolSrc }), lay = dev.createPipelineLayout({ bindGroupLayouts: [bgl] });
+    for (const e of ['findHits', 'evolve', 'tables', 'predict', 'measure', 'descend']) this.pipes[e] = dev.createComputePipeline({ layout: lay, compute: { module: mod, entryPoint: e } });
+    // synthesis
+    this.surf = dev.createTexture({ size: [512, 512], format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
+    buf('grid', M * M * 4); buf('tmp', 512 * M * 8); buf('cs', 512 * M * 8);
+    const sb = ['modes', 'state', 'grid', 'tmp', 'cs'];
+    const sl = dev.createBindGroupLayout({ entries: [...sb.map((_, k) => ({ binding: k, visibility: 4, buffer: { type: (k < 2 ? 'read-only-storage' : 'storage') as GPUBufferBindingType } })), { binding: 5, visibility: 4, storageTexture: { format: 'rgba16float' as GPUTextureFormat } }] });
+    this.synBG = dev.createBindGroup({ layout: sl, entries: [...sb.map((n, k) => ({ binding: k, resource: { buffer: this.bufs[n] } })), { binding: 5, resource: this.surf.createView() }] });
+    const sm = dev.createShaderModule({ code: synthSrc }), sp = dev.createPipelineLayout({ bindGroupLayouts: [sl] });
+    for (const e of ['init', 'scatter', 'rows', 'cols']) this.pipes[e] = dev.createComputePipeline({ layout: sp, compute: { module: sm, entryPoint: e } });
+    const enc = dev.createCommandEncoder(), p = enc.beginComputePass(); p.setBindGroup(0, this.synBG); p.setPipeline(this.pipes.init); p.dispatchWorkgroups(512 * M / 64); p.end(); dev.queue.submit([enc.finish()]);
+    // caustic
+    const C = Pool.CAUSTIC;
+    this.caustic = dev.createTexture({ size: [C, C], format: 'rgba16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
+    const cm = dev.createShaderModule({ code: causticSrc }), add = { srcFactor: 'one', dstFactor: 'one', operation: 'add' } as GPUBlendComponent;
+    this.cPipe = dev.createRenderPipeline({ layout: 'auto', vertex: { module: cm }, fragment: { module: cm, targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] }, primitive: { topology: 'triangle-list' } });
+    this.cBG = dev.createBindGroup({ layout: this.cPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.surf.createView() }] });
+  }
+
+  /** strength of one drop's ripples, measured as the picture contrast it can cause */
+  private norm(tau: number, r: number) {
+    const q = this.modes; let s = 0;
+    for (let j = 0; j < q.count; j += 3) { const v = REFR * q.k2[j] * q.g[j] * Math.sin(q.w[j] * tau) * Math.exp(-q.gam[j] * tau - 0.5 * r * r * q.k2[j]); s += v * v * q.W2[j] * q.W2[j]; }
+    return Math.sqrt(s * 3);
+  }
+  private refNorm = 0;
+  private write(slot: number, d: number[]) { this.dev.queue.writeBuffer(this.drops, (slot % CAP) * DS * 4, new Float32Array(d)); }
+  /** One free drop. x,y in 0..1, strength 1 = an ordinary raindrop. Returns its slot. */
+  addDrop(x: number, y: number, t: number, r = 0.02, strength = 1) {
+    this.refNorm ||= this.norm(0.12, 0.02);
+    const slot = this.head; this.head = (this.head + 1) % CAP;
+    this.write(slot, [x, y, t, 1, r, this.typical * 0.5 * strength / this.refNorm, Math.random(), 2]);
+    if (this.plan && t < this.plan.T) this.plan.count = Math.max(this.plan.count, ((slot - this.plan.lo + CAP) % CAP) + 1);
+    return slot;
+  }
+  /** Conspire: choose `n` drops landing in (start, T) whose ripples add up to surface F at time T. */
+  conspire(F: Float32Array, start: number, T: number, n = 4500, rnd: () => number = Math.random) {
+    const q = this.modes, K = q.count, span = T - start, tb = 48, rb = 6, R0 = 0.014, R1 = 0.035;
+    const goal = new Float32Array(K * 2), tauOf = (u: number) => 0.05 + (span - 0.05) * u ** 1.5;
+    const rms = new Float32Array(K), nt = new Float32Array(tb * rb); let bn = 0;
+    for (let j = 0; j < K; j++) { const h = -F[q.n[j] * M + q.m[j]]; goal[j * 2] = h; bn += (REFR * q.k2[j] * h) ** 2 * q.W2[j]; }
+    const col = new Float32Array(K);
+    for (let a = 0; a < tb; a++) for (let b = 0; b < rb; b++) {
+      const tau = tauOf((a + 0.5) / tb), r = R0 * (R1 / R0) ** ((b + 0.5) / rb); let s = 0;
+      for (let j = 0; j < K; j++) { const v = REFR * q.k2[j] * q.g[j] * Math.sin(q.w[j] * tau) * Math.exp(-q.gam[j] * tau - 0.5 * r * r * q.k2[j]); col[j] = v * v * q.W2[j] * q.W2[j]; s += col[j]; }
+      nt[a * rb + b] = Math.sqrt(s); for (let j = 0; j < K; j++) rms[j] += col[j] / s;
+    }
+    let mean = 0; for (let j = 0; j < K; j++) { rms[j] = Math.sqrt(rms[j]); mean += rms[j] / K; }
+    let W = 0; for (let j = 0; j < K; j++) { const w = Math.min(mean / rms[j], 1e3) * q.W2[j] * q.k2[j] ** 2; goal[j * 2 + 1] = w; W += w * goal[j * 2] ** 2; }
+    for (let j = 0; j < K; j++) goal[j * 2 + 1] /= W;
+    const sc = Math.sqrt(bn / n) * 3; this.typical = this.typical * 0.5 + sc / 3 * 0.5;
+    const arr = new Float32Array(n * DS), lo = this.head;
+    for (let i = 0; i < n; i++) {
+      const ut = (i + rnd()) / n, ur = rnd(), a = Math.min(tb - 1, ut * tb | 0), b = Math.min(rb - 1, ur * rb | 0);
+      arr.set([0.01 + 0.98 * rnd(), 0.01 + 0.98 * rnd(), T - tauOf(ut), 0.3, R0 * (R1 / R0) ** ur, sc / nt[a * rb + b], rnd(), 1], i * DS);
+    }
+    const first = Math.min(n, CAP - lo);
+    this.dev.queue.writeBuffer(this.drops, lo * DS * 4, arr, 0, first * DS); if (first < n) this.dev.queue.writeBuffer(this.drops, 0, arr, first * DS);
+    this.head = (lo + n) % CAP;
+    this.dev.queue.writeBuffer(this.bufs.goal, 0, goal); this.dev.queue.writeBuffer(this.bufs.adam, 0, new Float32Array(CAP * 8));
+    this.dev.queue.writeBuffer(this.bufs.ctl, 0, new Float32Array([0, 1, 1, 1, 0, 0, 0, 0]));
+    this.plan = { T, lo, count: n, start }; this.err = 1; this.iters = 0; return this.plan;
+  }
+  /** Tell free drops that are still pending they belong to the plan's bookkeeping too. */
+  includeFrom(slot: number) { if (this.plan) { this.plan.count += (this.plan.lo - slot + CAP) % CAP; this.plan.lo = slot; } }
+
+  private u(s0: number, s1: number, lead: number, bump = 0) {
+    const a = new ArrayBuffer(48), f = new Float32Array(a), i = new Uint32Array(a), p = this.plan;
+    f.set([s0, s1, p?.T ?? 0, lead]); i[4] = p?.lo ?? 0; i[5] = p?.count ?? 0; i[6] = this.modes.count; f[7] = s1 >= s0 ? 1 : -1; f[8] = this.budget; f[9] = bump; f[10] = 1e-4; i[11] = this.modes.pairs;
+    const o = (this.ustage = (this.ustage + 1) % 64) * 256; this.dev.queue.writeBuffer(this.uni, o, a); return [o];
+  }
+  /** Advance (or rewind) the water to time s1. */
+  advance(enc: GPUCommandEncoder, s1: number) {
+    if (s1 !== this.s) {
+      const o = this.u(this.s, s1, 0), K = Math.ceil(this.modes.count / 64);
+      enc.clearBuffer(this.bufs.ctl, 16, 4);
+      const p = enc.beginComputePass(); p.setBindGroup(0, this.poolBG, o);
+      p.setPipeline(this.pipes.findHits); p.dispatchWorkgroups(CAP / 64); p.setPipeline(this.pipes.evolve); p.dispatchWorkgroups(K); p.end(); this.s = s1;
+    }
+  }
+  /** A few steps of planning against the water as it is right now, including anything the visitor did to it. */
+  think(enc: GPUCommandEncoder, its: number, lead: number, bump = 0) {
+    if (!this.plan) return; const o = this.u(this.s, this.s, lead, bump), K = Math.ceil((this.modes.count - this.modes.pairs) / 64), n = this.plan.count;
+    const p = enc.beginComputePass(); p.setBindGroup(0, this.poolBG, o);
+    for (let i = 0; i < its; i++) {
+      p.setPipeline(this.pipes.tables); p.dispatchWorkgroups(Math.ceil(n / 64)); p.setPipeline(this.pipes.predict); p.dispatchWorkgroups(K);
+      p.setPipeline(this.pipes.measure); p.dispatchWorkgroups(1); p.setPipeline(this.pipes.descend); p.dispatchWorkgroups(n);
+    }
+    p.end(); this.iters += its;
+  }
+  render(enc: GPUCommandEncoder) {
+    const p = enc.beginComputePass(); p.setBindGroup(0, this.synBG); p.setPipeline(this.pipes.scatter); p.dispatchWorkgroups(Math.ceil(this.modes.count / 64));
+    p.setPipeline(this.pipes.rows); p.dispatchWorkgroups(64, M / 8); p.setPipeline(this.pipes.cols); p.dispatchWorkgroups(64, 64); p.end();
+    const r = enc.beginRenderPass({ colorAttachments: [{ view: this.caustic.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] });
+    r.setPipeline(this.cPipe); r.setBindGroup(0, this.cBG); r.draw(511 * 511 * 6, 3); r.end();
+  }
+  /** Asynchronously refresh `err`, the picture's current predicted relative error. */
+  async peek() {
+    if (this.reading) return; this.reading = true;
+    try { const v = new Float32Array(await this.read('ctl')); this.err = v[2]; } catch { /* device lost */ } finally { this.reading = false; }
+  }
+  async read(name: string): Promise<ArrayBuffer> {
+    const b = this.bufs[name], r = this.dev.createBuffer({ size: b.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const e = this.dev.createCommandEncoder(); e.copyBufferToBuffer(b, 0, r, 0, b.size); this.dev.queue.submit([e.finish()]);
+    await r.mapAsync(GPUMapMode.READ); const o = r.getMappedRange().slice(0); r.destroy(); return o;
+  }
+}
