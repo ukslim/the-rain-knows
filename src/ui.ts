@@ -37,7 +37,7 @@ export class Ui {
     });
     for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, () => { act = null; });
     c.addEventListener('contextmenu', e => e.preventDefault());
-    addEventListener('wheel', e => { if (p.phase === 'hold') { e.preventDefault(); p.scrubAt(Math.min(1, Math.max(0, p.scrubU + (e.deltaX - e.deltaY) * -0.0006))); } }, { passive: false });
+    addEventListener('wheel', e => { if (p.phase === 'hold') { e.preventDefault(); this.hush(); p.scrubAt(Math.min(1, Math.max(0, p.scrubU + (e.deltaX - e.deltaY) * -0.0006))); } }, { passive: false });
     this.range.addEventListener('pointerdown', () => { this.scrubbing = true; }); addEventListener('pointerup', () => { this.scrubbing = false; });
     this.range.addEventListener('input', () => { this.hush(); p.scrubAt(+this.range.value); });
     $('#nudge').addEventListener('click', () => p.nudge());
@@ -46,7 +46,7 @@ export class Ui {
     $('#write').addEventListener('submit', e => { e.preventDefault(); const i = $<HTMLInputElement>('#write input'), v = i.value.trim(); i.blur(); this.leave(); if (v) { p.request(compose(v)); i.value = ''; this.ordered(); this.offer(v); } });
     $('#cancel').addEventListener('click', () => this.leave());
     $('#go').addEventListener('click', () => { if (this.mode === 'draw') { const s = this.strokes.filter(s => s.length); this.leave(); if (s.length) { p.request([strokesPicture(s)]); this.ordered(); } } else if (this.mode === 'face') { const v = $<HTMLVideoElement>('#mirror video'); if (!v.videoWidth) return; const pic = videoPicture(v); this.leave(); p.request([pic]); this.ordered(); } });
-    addEventListener('keydown', e => { if (e.key === 'Escape') this.leave(); if ((e.target as HTMLElement).tagName === 'INPUT') return; if (e.key === 'm') this.sound(this.snd.getAttribute('aria-pressed') !== 'true'); if (e.key === 'ArrowLeft') p.scrubAt(p.scrubU - .02); if (e.key === 'ArrowRight') p.scrubAt(p.scrubU + .02); });
+    addEventListener('keydown', e => { if (e.key === 'Escape') this.leave(); if ((e.target as HTMLElement).tagName === 'INPUT') return; if (e.key === 'm') this.sound(this.snd.getAttribute('aria-pressed') !== 'true'); if (e.key.startsWith('Arrow') && p.phase === 'hold') this.hush(); if (e.key === 'ArrowLeft') p.scrubAt(p.scrubU - .02); if (e.key === 'ArrowRight') p.scrubAt(p.scrubU + .02); });
     document.addEventListener('visibilitychange', () => { const a = p.rain.ctx; if (a) void (document.hidden ? a.suspend() : a.resume()); });
     addEventListener('resize', () => this.paint());
     const how = $('#how'), why = $<HTMLElement>('#why'), tell = (on: boolean) => { why.hidden = !on; how.setAttribute('aria-expanded', String(on)); how.textContent = on ? 'Close' : 'How?'; }; how.addEventListener('click', () => tell(!!why.hidden)); c.addEventListener('pointerdown', () => tell(false)); addEventListener('keydown', e => { if (e.key === 'Escape') tell(false); });

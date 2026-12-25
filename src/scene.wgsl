@@ -28,8 +28,10 @@ fn roomHit(ro:vec3f,rd:vec3f)->vec4f{ // exit point of the chamber, face code
   let lo=vec3f(-RX,.0,-RX); let hi=vec3f(RX,RY,RX); let inv=1./rd; let t=max((lo-ro)*inv,(hi-ro)*inv);
   let m=min(t.x,min(t.y,t.z)); var c=0.; if(m==t.y){ c=select(2.,1.,rd.y>0.);} else if(m==t.x){c=3.;} else {c=4.;} return vec4f(ro+rd*m,c);
 }
-fn matte(ro:vec3f,rd:vec3f)->vec3f{ // chamber without mirror floor
+fn matte(ro:vec3f,rd:vec3f)->vec3f{ return chamber(ro,rd,0.); }
+fn chamber(ro:vec3f,rd:vec3f,rough:f32)->vec3f{ // the room without its mirror floor; rough blurs the skylight's edge
   let h=roomHit(ro,rd); let p=h.xyz;
+  if(h.w==1.&&rough>0.){ let e=smoothstep(vec2f(W+rough),vec2f(W-rough),abs(p.xz)); return SKY*(2.0*e.x*e.y+.10); }
   if(h.w==1.){ if(max(abs(p.x),abs(p.z))<W){ let e=max(abs(p.x),abs(p.z))/W; return SKY*2.3*(1.-.12*e); }
     let c=concrete(p.xz+vec2f(.9,.67),7.); let r=max(abs(p.x),abs(p.z))-W; return c.x*(irradiance(p,vec3f(0.,-1.,0.))+SKY*.12*exp(-r*5.)); }
   if(h.w==2.){ let c=.10+.06*fbm(p.xz*2.); return c*irradiance(p,vec3f(0.,1.,0.)); }
@@ -37,27 +39,29 @@ fn matte(ro:vec3f,rd:vec3f)->vec3f{ // chamber without mirror floor
   let c=concrete(vec2f(p.x,p.y),4.+sign(p.z)); return c.x*irradiance(p,vec3f(0.,0.,-sign(p.z)))*(.45+.55*smoothstep(0.,1.2,min(p.y,RY-p.y)+.25));
 }
 // ---- light under water -----------------------------------------------------------------------------
-fn light(p:vec3f)->vec3f{ // sunlight reaching a point in the pool: flat at the surface, focused at the floor
+fn light(p:vec3f,lod:f32)->vec3f{ // sunlight reaching a point in the pool: flat at the surface, focused at the floor
   let d=clamp(-p.y/DEEP,0.,1.); let uv=(p.xz+W)/(2.*W); let e=smoothstep(vec2f(-.004),vec2f(.006),uv)*smoothstep(vec2f(-.004),vec2f(.006),1.-uv);
-  return mix(vec3f(1.),textureSampleLevel(caus,samp,uv,0.).rgb,d*d)*e.x*e.y;
+  return mix(vec3f(1.),textureSampleLevel(caus,samp,uv,lod).rgb,d*d)*e.x*e.y;
 }
 const ABS=vec3f(.21,.06,.03);
-fn under(ro:vec3f,rd:vec3f,jit:f32)->vec3f{
+fn landing(eye:vec3f,rd:vec3f)->vec2f{ // floor uv seen along a sight line, through the live surface
+  let p=eye-rd*(eye.y/rd.y); let r=refract(rd,waterN(p.xz).xyz,1./1.333); return ((p+r*(DEEP/-min(r.y,-.05))).xz+W)/(2.*W); }
+fn under(ro:vec3f,rd:vec3f,jit:f32,lod:f32)->vec3f{
   let inv=1./rd; let t3=max((vec3f(-W,-DEEP,-W)-ro)*inv,(vec3f(W,.0,W)-ro)*inv); let t=max(min(t3.x,min(t3.y,t3.z)),0.); let p=ro+rd*t;
   var c=vec3f(0.); let dn=clamp(-p.y/DEEP,0.,1.);
   if(p.y<-DEEP+.002){
     let g=.80+.09*(fbm(p.xz*5.)-.5)+.03*(vn(p.xz*60.)-.5); let e=W-max(abs(p.x),abs(p.z));
-    c=vec3f(.98,.97,.93)*g*(pow(max(light(p),vec3f(0.)),vec3f(1.3))*SUN*.50+vec3f(.004,.030,.078)*(1.-.5*exp(-e*7.)));
+    c=vec3f(.98,.97,.93)*g*(pow(max(light(p,lod),vec3f(0.)),vec3f(1.3))*SUN*.50+vec3f(.004,.030,.078)*(1.-.5*exp(-e*7.)));
   } else {
     let u=select(p.x,p.z,abs(p.x)>abs(p.z)); let g=.55+.18*fbm(vec2f(u*2.,p.y*2.)+3.);
     // walls catch the spill of the floor and a grazing rim of sun
-    let q=vec3f(p.x*.93,-DEEP,p.z*.93); let spill=textureSampleLevel(caus,samp,(q.xz+W)/(2.*W),0.).rgb;
+    let q=vec3f(p.x*.93,-DEEP,p.z*.93); let spill=textureSampleLevel(caus,samp,(q.xz+W)/(2.*W),max(lod,2.)).rgb;
     c=g*(SUN*(.035+.22*spill*dn*dn)+vec3f(.004,.028,.070));
   }
   c*=exp(-ABS*(t+.6*(-p.y)));
   // sunlight hanging in the water: shafts that lean and gather into the picture
   var s=vec3f(0.); let n=14; let dt=t/f32(n);
-  for(var i=0;i<n;i++){ let l=(f32(i)+jit)*dt; let q=ro+rd*l; s+=light(q)*exp(-ABS*(l-q.y))*dt; }
+  for(var i=0;i<n;i++){ let l=(f32(i)+jit)*dt; let q=ro+rd*l; s+=light(q,max(lod,1.5))*exp(-ABS*(l-q.y))*dt; }
   return c+s*vec3f(.002,.022,.056);
 }
 fn waterN(p:vec2f)->vec4f{ let s=textureSampleLevel(surf,samp,(p+W)/(2.*W),0.); return vec4f(normalize(vec3f(-s.y,1.,-s.z)),s.x*.1); }
@@ -68,7 +72,7 @@ fn shaft(ro:vec3f,rd:vec3f,tmax:f32)->vec3f{ // mist in the column of daylight
   let m=ro+rd*(t0+l*.5); let v=.75+.5*fbm(vec2f(m.x*.8+m.z*.6,m.y*.7+cam.s*.25)); return vec3f(1.05,1.12,1.22)*l*v*(.008+.008*cam.storm)*(.55+.45*m.y/RY);
 }
 /** Everything except falling drops. */
-fn world(ro:vec3f,rd:vec3f,jit:f32)->vec3f{
+fn world(ro:vec3f,rd:vec3f,jit:f32,px:f32)->vec3f{ // px: angular size of a pixel, 0 = don't filter
   var col=vec3f(0.); var tEnd=1e3;
   if(rd.y<0.){
     let t=-ro.y/rd.y; var p=ro+rd*t; let r=max(abs(p.x),abs(p.z)); tEnd=t;
@@ -76,7 +80,8 @@ fn world(ro:vec3f,rd:vec3f,jit:f32)->vec3f{
       var w=waterN(p.xz); p+=rd*(w.w/rd.y); w=waterN(clamp(p.xz,vec2f(-W),vec2f(W))); let n=w.xyz; p.y=0.;
       let f=fres(max(dot(n,-rd),0.)); var rl=reflect(rd,n); rl.y=max(rl.y,.02);
       let q=vec3f(p.x,.001,p.z); col=matte(q,normalize(rl))*f;
-      col+=under(vec3f(p.x,-.0005,p.z),refract(rd,n,1./1.333),jit)*(1.-f);
+      var lod=0.; if(px>0.){ let a=landing(ro,rd); let dx=landing(ro,normalize(rd+cam.right*px))-a; let dy=landing(ro,normalize(rd+cam.up*px))-a; lod=clamp(.5*log2(max(max(dot(dx,dx),dot(dy,dy))*1048576.,1.))-.25,0.,5.); }
+      col+=under(vec3f(p.x,-.0005,p.z),refract(rd,n,1./1.333),jit,lod)*(1.-f);
       col*=mix(.55,1.,smoothstep(0.,.02,W-r));
     } else if(max(abs(p.x),abs(p.z))<RX){
       // honed dark stone, wet from the spray
@@ -84,7 +89,7 @@ fn world(ro:vec3f,rd:vec3f,jit:f32)->vec3f{
       let j=min(abs(fract(p.x/1.2+.5)-.5),abs(fract(p.z/1.2+.5)-.5))*1.2; let foot=t*cam.fov/cam.res.y*2.6/max(-rd.y,.12); let lip=smoothstep(.0,max(.012,foot),edge);
       col=g*mix(1.,.55,wet)*irradiance(p,vec3f(0.,1.,0.))*mix(.5,1.,smoothstep(.002,.006,j));
       let b=(vec2f(vn(p.xz*9.),vn(p.xz*9.+40.))-.5)*mix(.05,.012,wet); let n=normalize(vec3f(b.x,1.,b.y));
-      col+=matte(p+vec3f(0.,.002,0.),normalize(reflect(rd,n)*vec3f(1.,1.,1.)+vec3f(0.,.001,0.)))*fres(dot(n,-rd))*mix(.35,1.6,wet);
+      col+=chamber(p+vec3f(0.,.002,0.),normalize(reflect(rd,n)+vec3f(0.,.001,0.)),1.1)*fres(dot(n,-rd))*mix(.3,1.,wet);
       col=mix(vec3f(.55,.62,.62)*(.10+.5*cam.glow),col,lip*.85+.15);
     } else { col=matte(ro,rd); tEnd=roomHit(ro,rd).w; tEnd=length(roomHit(ro,rd).xyz-ro); }
   } else { col=matte(ro,rd); tEnd=length(roomHit(ro,rd).xyz-ro); }

@@ -28,12 +28,13 @@ fn proj(w:vec3f)->vec3f{ let d=w-cam.eye; let z=dot(d,cam.fwd); return vec3f(dot
   let u=v.w.xy; let s=vec2f(-u.y,u.x)*q.x*.985+u*q.y*.985; let nz=sqrt(max(1.-dot(s,s),0.)); let view=normalize(v.c-cam.eye);
   let sr=normalize(cross(view,cam.up)); let su=cross(sr,view); let n=normalize(sr*s.x+su*s.y-view*nz);
   let r1=refract(view,n,1./1.333); let n2=normalize(n+r1*(-2.*dot(n,r1))); var r2=refract(r1,-n2,1.333); if(dot(r2,r2)<.1){r2=reflect(r1,-n2);}
-  let f=fres(nz); var col=world(v.c,normalize(r2),.5)*(1.-f)+matte(v.c,reflect(view,n))*f;
+  let f=fres(nz); var col=world(v.c,normalize(r2),.5,0.)*(1.-f)+matte(v.c,reflect(view,n))*f;
   let hs=pow(clamp(dot(n,normalize(vec3f(0.,1.001,0.)-view)),0.,1.),90.); col+=vec3f(1.7,1.5,1.25)*hs*9.; // daylight pours down the shaft: every drop carries a bright cap and a glowing rim
   col+=SKY*.24+vec3f(1.5,1.45,1.35)*.8*pow(clamp(1.-nz,0.,1.),2.2)*(.35+.65*max(n.y,0.));
   // A falling drop is a smear of light, not a glass rod: as time speeds up the lens dissolves into a soft, tapered streak.
-  let streak=smoothstep(.35,3.,v.k.z); let along=clamp((v.uv.y+1.)/(v.k.z+2.),0.,1.);
-  let soft=exp(-3.6*v.uv.x*v.uv.x)*pow(max(sin(PI*pow(along,.8)),0.),.7)*smoothstep(1.,.7,abs(v.uv.x));
+  let streak=smoothstep(.04,.9,v.k.z); let along=clamp((v.uv.y+1.)/(v.k.z+2.),0.,1.);
+  let ends=pow(max(sin(PI*pow(along,mix(1.,.8,smoothstep(1.,6.,v.k.z)))),0.),mix(1.6,.7,smoothstep(1.,6.,v.k.z)));
+  let soft=exp(-3.4*v.uv.x*v.uv.x)*(1.-v.uv.x*v.uv.x)*ends*1.15;
   let glow=SKY*.62+vec3f(1.,.93,.82)*.42; col=mix(col,glow,streak); let a=mix(edge,soft,streak)*v.k.y*mix(1.,1.25,streak);
   return clamp(vec4f(col,1.)*a,vec4f(0.),vec4f(20.));
 }

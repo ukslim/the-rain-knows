@@ -13,7 +13,7 @@ export class Renderer {
   constructor(private dev: GPUDevice, private canvas: HTMLCanvasElement, private pool: Pool) {
     this.ctx = canvas.getContext('webgpu')!; this.fmt = navigator.gpu.getPreferredCanvasFormat(); this.ctx.configure({ device: dev, format: this.fmt, alphaMode: 'opaque' });
     this.uni = dev.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.pu = dev.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.samp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    this.samp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
     const vm = dev.createShaderModule({ label: 'view', code: scene + view }), dm = dev.createShaderModule({ label: 'drops', code: scene + dropsSrc }), pm = dev.createShaderModule({ label: 'post', code: post });
     const one = (m: GPUShaderModule, e: string, format: GPUTextureFormat, blend?: GPUBlendState) => dev.createRenderPipeline({ layout: 'auto', vertex: { module: m }, fragment: { module: m, entryPoint: e, targets: [{ format, blend }] } });
     const over: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };

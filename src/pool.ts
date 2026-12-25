@@ -17,7 +17,7 @@ export class Pool {
   private bufs: Record<string, GPUBuffer> = {};
   private pipes: Record<string, GPUComputePipeline> = {};
   private uni: GPUBuffer; private ustage = 0; private poolBG: GPUBindGroup; private synBG: GPUBindGroup;
-  private cPipe: GPURenderPipeline; private cBG: GPUBindGroup; private zero = new Uint32Array(1);
+  private cPipe: GPURenderPipeline; private cBG: GPUBindGroup; private mPipe: GPURenderPipeline; private mBG: GPUBindGroup[] = []; private zero = new Uint32Array(1);
   private typical = 0.0052;
   static readonly CAUSTIC = 1024;
 
@@ -47,9 +47,11 @@ export class Pool {
     const enc = dev.createCommandEncoder(), p = enc.beginComputePass(); p.setBindGroup(0, this.synBG); p.setPipeline(this.pipes.init); p.dispatchWorkgroups(512 * M / 64); p.end(); dev.queue.submit([enc.finish()]);
     // caustic
     const C = Pool.CAUSTIC;
-    this.caustic = dev.createTexture({ size: [C, C], format: 'rgba16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
+    this.caustic = dev.createTexture({ size: [C, C], mipLevelCount: 6, format: 'rgba16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
     const cm = dev.createShaderModule({ code: causticSrc }), add = { srcFactor: 'one', dstFactor: 'one', operation: 'add' } as GPUBlendComponent;
-    this.cPipe = dev.createRenderPipeline({ layout: 'auto', vertex: { module: cm }, fragment: { module: cm, targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] }, primitive: { topology: 'triangle-list' } });
+    this.cPipe = dev.createRenderPipeline({ layout: 'auto', vertex: { module: cm, entryPoint: 'vs' }, fragment: { module: cm, entryPoint: 'fs', targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] }, primitive: { topology: 'triangle-list' } });
+    this.mPipe = dev.createRenderPipeline({ layout: 'auto', vertex: { module: cm, entryPoint: 'full' }, fragment: { module: cm, entryPoint: 'half', targets: [{ format: 'rgba16float' }] } }); const ms = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    for (let i = 1; i < 6; i++) this.mBG.push(dev.createBindGroup({ layout: this.mPipe.getBindGroupLayout(0), entries: [{ binding: 1, resource: this.caustic.createView({ baseMipLevel: i - 1, mipLevelCount: 1 }) }, { binding: 2, resource: ms }] }));
     this.cBG = dev.createBindGroup({ layout: this.cPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.surf.createView() }] });
   }
 
@@ -136,8 +138,9 @@ export class Pool {
   render(enc: GPUCommandEncoder) {
     const p = enc.beginComputePass(); p.setBindGroup(0, this.synBG); p.setPipeline(this.pipes.scatter); p.dispatchWorkgroups(Math.ceil(this.modes.count / 64));
     p.setPipeline(this.pipes.rows); p.dispatchWorkgroups(64, M / 8); p.setPipeline(this.pipes.cols); p.dispatchWorkgroups(64, 64); p.end();
-    const r = enc.beginRenderPass({ colorAttachments: [{ view: this.caustic.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] });
+    const r = enc.beginRenderPass({ colorAttachments: [{ view: this.caustic.createView({ baseMipLevel: 0, mipLevelCount: 1 }), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] });
     r.setPipeline(this.cPipe); r.setBindGroup(0, this.cBG); r.draw(511 * 511 * 6, 3); r.end();
+    this.mBG.forEach((bg, i) => { const m = enc.beginRenderPass({ colorAttachments: [{ view: this.caustic.createView({ baseMipLevel: i + 1, mipLevelCount: 1 }), loadOp: 'clear', storeOp: 'store' }] }); m.setPipeline(this.mPipe); m.setBindGroup(0, bg); m.draw(3); m.end(); });
   }
   /** Asynchronously refresh `err`, the picture's current predicted relative error. */
   async peek() {

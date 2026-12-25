@@ -17,3 +17,7 @@ struct V { @builtin(position) p:vec4f, @location(0) o:vec2f, @location(1) @inter
   let a=dpdx(v.o); let b=dpdy(v.o); let dens=abs(a.x*b.y-a.y*b.x)*1024.*1024.;
   return vec4f(v.c*min(dens,24.),1.);
 }
+
+@group(0) @binding(1) var src:texture_2d<f32>; @group(0) @binding(2) var sm:sampler;
+@vertex fn full(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{ return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,0.,1.); }
+@fragment fn half(@builtin(position) p:vec4f)->@location(0) vec4f{ return textureSampleLevel(src,sm,p.xy*2./vec2f(textureDimensions(src)),0.); }
