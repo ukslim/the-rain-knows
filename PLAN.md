@@ -1,8 +1,8 @@
 # Plan / state
 Piece: **The Rain Knows**. See DECISIONS.md (why), MAKING_OF.md (story), brief.md (rules).
 - `src/main.ts` director (time, camera, phases) | `src/pool.*` GPU water + planner | `src/target.ts` picture -> water surface (worker)
-- `src/scene|drops|view|post.wgsl`, `src/render.ts` picture | `src/rainsynth.ts` sound | `src/ui.ts`, `src/pictures.ts` interaction
+- `src/scene|drops|view|post.wgsl`, `src/render.ts` picture | `src/rainsynth.ts` + `src/tune.ts` sound (hear it without a browser: tools/score.mjs then tools/listen.mjs; judge it: tools/ear.py, tools/mus.py) | `src/ui.ts`, `src/pictures.ts` interaction
 - `npm run dev` (5199). `node tools/play.mjs name t1,t2,...` screenshots + stats. `lab.html`, `look.html` are dev pages.
 ## Status: release candidate, all planned work done
-Tests: tools/act.mjs (interactions), play.mjs (timeline), soak.mjs, audio.sh, fallback.mjs, film.mjs (deterministic render).
+Tests: tools/act.mjs (interactions), play.mjs (timeline), soak.mjs, fallback.mjs, film.mjs (deterministic render).
 ## Next (separate phase): the "making of" film. Raw material is in MAKING_OF.md and notes/.

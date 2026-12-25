@@ -1,57 +1,119 @@
 /**
- * Every plink is a bubble: an impact traps a pocket of air that rings at its Minnaert frequency and chirps upward as it nears the surface.
- * `rate` is the speed of time. Slow it and drops stretch and sink in pitch; stop it and the drops still in the air hang as a chord.
- * `converge` pulls the random pitches of the rain onto that chord as the moment approaches: you hear accident become intention.
+ * Rain, one drop at a time. There is no noise generator for the storm and no samples: everything is impacts and bubbles.
+ *
+ * A drop meeting water makes three sounds. A tick, as it hits. Then, some milliseconds later, the plink: a pocket of air pulled under rings at the pitch its
+ * radius gives it (Minnaert: f = 3 m/s / r), dies away at a known rate, and slides upward as it nears the surface. Then a few smaller bubbles, late and high.
+ *
+ * And the rain knows the tune. Its larger drops always fall in one scale. As a picture nears they fall on a beat and on chords, so that the harmony resolves
+ * at the instant the light does. Put each drop a blink out of step and the music goes the same way as the picture.
  */
-interface Voice { on: boolean; ph: number; f: number; chirp: number; age: number; dec: number; g: number; l: number; r: number; back: boolean; life: number; wet: number }
-const CHORD = [110, 164.81, 220, 277.18, 329.63, 415.3, 493.88, 554.37, 659.26, 830.61, 987.77, 1108.7, 1318.5, 1661.2, 1975.5, 2217.5, 2637, 3322.4];
-const PADF = [55, 110, 164.81, 220, 277.18, 329.63, 493.88, 830.61], PADG = [0.05, .055, .055, .055, .05, .045, .032, .02];
+import { ARP, CHORDS, HOLDS, LEAD, RIDE, SCALE, STORMS, STEP } from './tune';
+export type Mode = 'rain' | 'toward' | 'hold' | 'hang' | 'film' | 'release';
+/** rate: speed of time. density: how heavy the rain. eta: real seconds until the moment. cycle: which picture. skew: 0 in tune, 1 nudged. */
+export interface Weather { rate: number; density: number; eta: number; mode: Mode; cycle: number; skew: number }
+interface Grain { on: boolean; wait: number; ph: number; inc: number; to: number; gk: number; a: number; g: number; dk: number; att: number; tick: boolean; n: number; l: number; r: number; wet: number }
+const hz = (m: number) => 440 * 2 ** ((m - 69) / 12), TAU = 2 * Math.PI;
+/** How this rain is made up. Chosen with tools/tune_rain.py against recordings of real rain. */
+export const K = { n0: 3, n1: .028, lo: 1020, span: 8.6, skewF: 1.43, far: .0148, near: .105, shape: 3.5, tick: 1.42, tickTau: .0008, rise: .24, ring: 1, more: 2.7, fine: 4, fineG: .0115, fineTop: .048, fineLo: 946, fineSpan: 6.5, fineTick: .68, fineRing: .85, wetN: .22, wetF: .37 };
+/** And its notes. */
+export const N = { late: .014, tick: .5, rise: .57, glide: .0085, tauA: .019, tauB: 1.4, a: .62, b: .14, h: .07, more: 4.9, mg: .13 };
+const PENTA = Array.from({ length: 60 }, (_, i) => i + 48).filter(m => SCALE.includes(m % 12));
+
 export class RainSynth {
-  goal = { rate: 1, density: 200, converge: 0, hold: 0 }; p = { ...this.goal };
-  v: Voice[] = Array.from({ length: 96 }, () => ({ on: false, ph: 0, f: 0, chirp: 0, age: 0, dec: 0, g: 0, l: 0, r: 0, back: false, life: 0, wet: .5 }));
-  private n1 = [0, 0]; private n2 = [0, 0]; private n3 = [0, 0]; private next = 0; private pad = new Float64Array(8); private t = 0; private i = 0;
+  goal: Weather = { rate: 1, density: 170, eta: 1e3, mode: 'rain', cycle: 0, skew: 0 };
+  private v: Grain[] = Array.from({ length: 512 }, () => ({ on: false, wait: 0, ph: 0, inc: 0, to: 0, gk: 0, a: 0, g: 0, dk: 0, att: 0, tick: false, n: 0, l: 0, r: 0, wet: 0 })); private vi = 0;
+  private rate = 1; private density = 170; private eta = 1e3; private mode: Mode = 'rain'; private since = 0; private step = -1e9; private travel = 0; private t = 0; private scrubbed = 0; private step2 = 0;
+  private nextDrop = 0; private nextFine = 0; private chord = CHORDS.D; private pad = Array.from({ length: 6 }, () => ({ m: 0, now: 0, lv: 0, ph: 0, ph2: 0 })); private padTo = 0; private padA = 0;
   constructor(private sr: number, private rnd: () => number = Math.random) {}
-  private snap(f: number, k: number) { let b = CHORD[0]; for (const c of CHORD) if (Math.abs(Math.log(c / f)) < Math.abs(Math.log(b / f))) b = c; return f * (b / f) ** k; }
-  private spawn(f: number, g: number, dec: number, chirp: number, pan: number, wet: number) {
-    const v = this.v[this.i = (this.i + 1) % this.v.length], a = (Math.max(-1, Math.min(1, pan)) * 0.5 + 0.5) * Math.PI / 2;
-    Object.assign(v, { on: true, ph: 0, f, g, dec, chirp, age: 0, l: Math.cos(a), r: Math.sin(a), back: this.p.rate < -0.02, life: dec * 6, wet });
+
+  private grain(wait: number, f: number, rise: number, glide: number, tau: number, g: number, pan: number, wet: number, tick = false) {
+    if (!(f > 0 && f < this.sr * .45 && g > 0 && wait >= 0)) return; let v = this.v[this.vi]; for (let i = 0; i < 24 && v.on; i++) v = this.v[this.vi = (this.vi + 1) % this.v.length]; this.vi = (this.vi + 1) % this.v.length;
+    const a = (Math.max(-1, Math.min(1, pan)) * .5 + .5) * Math.PI / 2, k = TAU / this.sr, back = this.rate < -.02, dk = Math.exp(-1 / (tau * this.sr));
+    v.on = true; v.wait = wait * this.sr | 0; v.ph = 0; v.to = f * k; v.inc = f * k / (1 + rise); v.gk = 1 / (glide * this.sr); v.g = g; v.tick = tick; v.n = 0; v.l = Math.cos(a); v.r = Math.sin(a); v.wet = wet; v.att = Math.min(.002, .35 / f) * this.sr;
+    if (back) { v.a = g * .004; v.dk = 1 / dk; } else { v.a = g; v.dk = dk; }
   }
+  /** One drop into deep water. `f` is the pitch of its main bubble, `slow` how far time is stretched. */
+  private drop(f: number, g: number, pan: number, slow = 1, wet = .3) {
+    const r = this.rnd, R = 3 / f, d = .13 / R + .0072 * R ** -1.5, big = Math.min(1, 900 / f), late = (.004 + .014 * big * (.6 + .8 * r())) / slow;
+    this.grain(0, 5200, 0, 1, K.tickTau / slow ** .5, g * K.tick * (1 - .45 * big), pan, wet * .6, true);
+    this.grain(late, f, .10 + K.rise * big * r(), 1.4 / d / slow, K.ring / d / slow, g, pan, wet);
+    for (let i = 0, n = r() * K.more * big + .3 | 0, t = late; i < n; i++) { t += (.012 + .04 * r()) / slow; this.grain(t, f * (1.5 + 2.2 * r()), .08 + .2 * r(), .01 / slow, .55 / d / slow, g * (.12 + .3 * r()), pan + (r() - .5) * .2, wet); }
+  }
+  /** A drop that is also a note: the same three sounds, but this bubble goes on ringing long enough to be sung to. */
+  private note(m: number, g: number, pan: number, tau = .22, when = 0) {
+    const r = this.rnd, sk = this.goal.skew; if (sk) { m += (r() - .5) * 2.2 * sk; when += r() * .16 * sk; } const f = hz(m), s = Math.min(1.3, Math.max(.55, 620 / f)), late = when + N.late * (.7 + .6 * r());
+    this.grain(when, 5200, 0, 1, K.tickTau, g * N.tick, pan, .3, true);
+    this.grain(late, f, N.rise, N.glide * s, N.tauA * s, g * N.a, pan, .35); this.grain(late, f, N.rise, N.glide * s, tau * N.tauB * s, g * N.b, pan, .5); this.grain(late, f * 2.003, N.rise, N.glide * s, N.tauA * s, g * N.h, pan, .5);
+    for (let i = 0, n = N.more * (.4 + .9 * r()) | 0, t = late; i < n; i++) { t += .014 + .045 * r(); this.grain(t, f * [2, 3, 4, 1.5, 5][r() * 5 | 0], .1 + .3 * r(), .008, .006 + .012 * r(), g * N.mg * (.3 + r()), pan + (r() - .5) * .4, .45); }
+  }
+  /** A visitor's finger, or a very large drop. */
   splash(size: number, pan: number) {
-    const s = Math.min(1.5, size), r = this.rnd;
-    this.spawn(230 + 120 * r(), 0.34 * s, 0.11, 2.2, pan, .6); this.spawn(520 + 300 * r(), 0.2 * s, 0.06, 3, pan, .6);
-    for (let i = 0; i < 4; i++) this.spawn(1400 + 2600 * r(), 0.05 * s, 0.03, 1, pan + (r() - .5) * .4, .8);
+    const s = Math.min(1.5, size), r = this.rnd, ch = this.chord.filter(m => m >= 57 && m < 76); this.note(ch[r() * ch.length | 0] - (s > .7 ? 12 : 0), .30 * s, pan, .14);
+    for (let i = 0; i < 9 * s + 2; i++) this.grain(.01 + .16 * r() * r(), 900 * 5 ** r(), .1 + .25 * r(), .01, .004 + .010 * r(), .075 * s * (.4 + r()), pan + (r() - .5) * .5, .4);
+    this.grain(0, 5200, 0, 1, .004, .10 * s, pan, .3, true);
   }
-  /** A hoof coming down in shallow water: a thud you feel, a slap, and a little spray. */
-  hoof(size: number, pan: number) {
-    const r = this.rnd; this.spawn(74 + 14 * r(), .42 * size, .055, -.35, pan * .6, .35); this.spawn(150 + 40 * r(), .2 * size, .035, -.3, pan, .4);
-    for (let i = 0; i < 5; i++) this.spawn(900 + 2400 * r(), .03 * size, .016 + .02 * r(), 1.4, pan + (r() - .5) * .5, .7);
+  /** One frame of the film, k of 11. Hooves land on 3, 5, 7 and 9; every frame has its own note. */
+  frame(k: number, loop: number, gap: number) {
+    const r = this.rnd, c = this.chord = CHORDS[RIDE[(loop >> 1) % RIDE.length]], hoof = [3, 5, 7, 9].indexOf(k), top = c.filter(m => m >= 62 && m <= 83), slow = Math.min(1, gap / .5), pan = k / 5 - 1;
+    const line = ARP[k], at = line < 0 ? (k * 2 + 1) % top.length : Math.min(top.length - 1, line), m = top[at]; if (gap > .3 || line >= 0) this.note(m, .125 + .13 * slow, pan * .7, .16 + .3 * slow);
+    if (gap > .3) for (let i = 1; i < 4; i++) this.note(top[(at + i * 2) % top.length], .08, -pan * .6, .5, i * .085);
+    if (k === 0 || gap > .9) { this.note(c[0] + 12, .22, 0, .3); this.setPad(c); }
+    if (hoof >= 0) { const s = [.75, .85, .85, 1][hoof]; this.grain(0, 92, -.45, .018, .05, .21 * s, pan * .4, .22); this.grain(0, 190, -.3, .012, .022, .15 * s, pan * .5, .3); this.grain(0, 5200, 0, 1, .003, .045 * s, pan, .3, true); for (let i = 0; i < 3; i++) this.grain(.012 + .05 * r(), 1100 * 3 ** r(), .2, .01, .006, .035 * s, pan, .4); }
   }
+  private setPad(c: number[]) { const u = [c[1], c[2], c[3], c[4], c[5], c[c.length - 1]]; this.pad.forEach((p, i) => { p.m = u[i] ?? c[1]; }); }
+  private roll(c: number[], g: number, gap: number, tau: number) { const u = c.filter(m => m >= 50); u.forEach((m, i) => this.note(m, g * (.75 + .25 * i / u.length), (i % 2 ? 1 : -1) * (.15 + .5 * i / u.length), tau, i * gap)); }
+
+  private conduct(dt: number) {
+    const q = this.goal, r = this.rnd; if (q.mode !== this.mode) {
+      const was = this.mode; this.mode = q.mode; this.since = 0; this.step = q.mode === 'toward' ? Math.floor(-q.eta / STEP) : -1; this.eta = q.eta; this.scrubbed = 0;
+      if (q.mode === 'hold' && was !== 'film') { const [a] = HOLDS[q.cycle % HOLDS.length].chords; this.chord = CHORDS[a]; this.setPad(this.chord); this.padTo = q.skew ? .5 : 1; this.note(this.chord[0] + (this.chord[0] < 40 ? 12 : 0), .34, 0, .7); this.note(this.chord[0] + 24, .2, 0, .6); this.roll(this.chord, .20, .045, .5); }
+      if (q.mode === 'hang') { this.chord = CHORDS.As; this.setPad(this.chord); this.padTo = 1; this.roll(this.chord, .17, .07, .6); }
+      if (q.mode === 'release') { this.padTo = 0; const u = this.chord.filter(m => m >= 62).reverse(); u.forEach((m, i) => this.note(m, .13, r() - .5, .25, .15 + .16 * i + .02 * i * i)); }
+      if (q.mode === 'rain') { this.padTo = 0; this.chord = CHORDS.D; }
+      if (q.mode === 'film') this.padTo = .55;
+    }
+    this.since += dt; this.eta = Math.abs(q.eta - this.eta) > .25 ? q.eta : this.eta - dt + (q.eta - this.eta) * .02;
+    if (this.mode === 'toward' && this.rate > 0) {
+      const s = Math.floor(-this.eta / STEP + 1e-6); if (s > this.step && s < 0) { this.step = s; const bar = Math.min(3, Math.floor((-s - 1) / 8)), k = ((s % 8) + 8) % 8, near = 1 - Math.min(1, this.eta / (32 * STEP)); // bars counted back from the moment
+        this.chord = CHORDS[STORMS[q.cycle % STORMS.length][3 - bar]]; const u = this.chord.filter(m => m >= 57 && m <= 81);
+        if (k === 0) { this.setPad(this.chord); this.padTo = .22 + .4 * near; this.note(this.chord[0] + (this.chord[0] < 40 ? 12 : 0), .15 + .09 * near, 0, .4); }
+        const lead = bar === 0 ? LEAD[k] : 0; if (lead) this.note(lead, .24, .1, .3); else if (bar > 0 && (k % 2 === 0 || r() < .4 + .4 * near)) this.note(u[(k * 2 + (k > 3 ? 1 : 0) + bar) % u.length] + (k === 6 ? 12 : 0), .10 + .11 * near * (.7 + .5 * r()), (k % 4) / 2 - .75, .2); }
+    }
+    if (this.mode === 'hold') {
+      const h = HOLDS[q.cycle % HOLDS.length], s = Math.floor(this.since / STEP); if (s > this.step) { this.step = s; if (s === 16) { this.chord = CHORDS[h.chords[1]]; this.setPad(this.chord); if (!this.scrubbed) { this.note(this.chord[0] + 12, .17, 0, .6); this.roll(this.chord, .10, .09, .45); } } const n = h.tune.find(n => n[0] === s); if (n && !this.scrubbed) { this.note(n[1], .27, ((s * 7) % 5) / 5 - .4, .42); if (s % 4 === 0) this.note(n[1] - 12, .09, -.3, .4, .02); } }
+    }
+    if (this.mode === 'hang' && this.since > 1.2) { const s = Math.floor(this.since / STEP / 1.5); if (s > this.step) { this.step = s; const u = this.chord.filter(m => m >= 62); if (r() < .72) this.note(u[(s * 3) % u.length] + 12, .075 + .04 * r(), r() * 1.4 - .7, .5); } }
+    // dragging time by hand plays the chord, forwards or backwards, a note for each few hundredths of a second
+    if (this.mode === 'hold' || this.mode === 'release') { this.travel += this.rate * dt; if (this.mode === 'hold' ? Math.abs(this.rate) > .03 && this.since > .5 : this.rate < -.03) this.scrubbed = 1; const w = .035; if (this.scrubbed && Math.abs(this.travel) > w) { const d = Math.sign(this.travel); this.travel = 0; this.step2 += d; const u = this.chord.filter(m => m >= 57); this.note(u[((this.step2 * 2) % u.length + u.length) % u.length] + (((this.step2 >> 2) % 2) ? 12 : 0), .15, r() - .5, .2); } }
+  }
+
   render(l: Float32Array, r: Float32Array, wl: Float32Array, wr: Float32Array) {
-    const { sr, p, goal: q } = this, n = l.length, k = 1 - Math.exp(-n / sr / 0.05); for (const x of ['rate', 'density', 'converge', 'hold'] as const) p[x] += (q[x] - p[x]) * (x === 'hold' ? k * .12 : k);
-    l.fill(0); r.fill(0); wl.fill(0); wr.fill(0);
-    const sp = Math.abs(p.rate), stretch = Math.min(1.6, Math.max(sp, 0.035)), pitch = stretch ** 0.42;
-    // individual drops: the audible tip of a much denser storm
-    const per = Math.min(130, p.density * 0.12) * Math.min(1, sp * 1.1) + p.converge * 9 * Math.min(1, sp * 12); this.next -= n / sr * per;
-    while (this.next < 0) {
-      this.next += -Math.log(1 - this.rnd() * 0.999); const u = this.rnd(), big = this.rnd() ** 5, f0 = 900 * (7.5 ** u) * (1 - .55 * big), c = Math.min(1, p.converge * 1.15) * (0.75 + .25 * this.rnd());
-      this.spawn(this.snap(Math.max(120, f0 * pitch * (1 - .45 * c)), c), (0.012 + 0.05 * big) * (0.5 + this.rnd()) * (1 + 1.1 * c), (0.012 + 0.03 * big + .11 * c) / stretch ** 0.6, 0.35 * (1 - c), this.rnd() * 2 - 1, 0.35 + .5 * c);
+    const { sr, goal: q, rnd } = this, n = l.length, dt = n / sr, k = 1 - Math.exp(-dt / .05); this.rate += (q.rate - this.rate) * k; this.density += (q.density - this.density) * k; l.fill(0); r.fill(0); wl.fill(0); wr.fill(0); this.conduct(dt);
+    const sp = Math.min(1.6, Math.abs(this.rate)), slow = Math.max(.12, Math.min(1, sp)) ** .7, low = Math.max(.05, Math.min(1, sp)) ** .4, tuned = this.mode === 'rain' || this.mode === 'film' ? .8 : .95;
+    const light = 2.2 - 1.5 * Math.min(1, this.density / 1000);
+    // drops near enough to hear one by one
+    this.nextDrop -= dt * sp * (K.n0 + this.density * K.n1); while (this.nextDrop < 0) {
+      this.nextDrop -= Math.log(1 - rnd() * .999); const near = rnd() ** K.shape; let f = K.lo * K.span ** (rnd() ** K.skewF) * low; const us = this.mode === 'toward' ? this.chord : PENTA;
+      if (f < 2600) { const m = 69 + 12 * Math.log2(f / 440); let b = 99; for (const c of us) for (let o = 0; o < 48; o += us === PENTA ? 99 : 12) if (Math.abs(c + o - m) < Math.abs(b)) b = c + o - m; f *= 2 ** (b * tuned / 12); }
+      this.drop(f, (K.far + K.near * near) * light, rnd() * 1.8 - .9, slow, K.wetN * (2 - near));
     }
-    const w = 2 * Math.PI / sr;
-    for (const v of this.v) if (v.on) for (let i = 0; i < n; i++) {
-      v.age += 1 / sr; if (v.age > v.life) { v.on = false; break; } const t = v.back ? v.life - v.age : v.age;
-      const e = Math.exp(-t / v.dec) * Math.min(1, t * 1400) * Math.min(1, (v.life - v.age) * 200); v.ph += v.f * (1 + v.chirp * Math.min(1, t / v.dec * .4)) * w;
-      const s = Math.sin(v.ph) * e * v.g; l[i] += s * v.l; r[i] += s * v.r; wl[i] += s * v.l * v.wet; wr[i] += s * v.r * v.wet;
+    // and all the rest: thousands of small bubbles, each too brief and too far off to pick out
+    this.nextFine -= dt * sp * this.density * K.fine * Math.min(1, this.density / 1000) ** 1.5; while (this.nextFine < 0) {
+      this.nextFine -= Math.log(1 - rnd() * .999); const f = K.fineLo * K.fineSpan ** (rnd() ** 1.5) * low, g = (K.fineG + K.fineTop * rnd() ** 4) * Math.min(1, 3200 / f) ** 1.2, p = rnd() * 2 - 1; if (rnd() < K.fineTick) this.grain(0, 5200, 0, 1, .0005, g * .9, p, K.wetF, true); else this.grain(.004 * rnd(), f, .1 * rnd(), .004, K.fineRing * (.001 + 4 / f) / slow, g, p, K.wetF);
     }
-    // the bed: thousands of drops too small to pick out. Its brightness and level fall with the speed of time.
-    const lvl = Math.sqrt(p.density / 1000) * 0.085 * Math.min(1, sp ** 0.55) * (1 - .5 * p.converge), cut = Math.min(0.85, 0.03 + 0.55 * sp ** 0.8);
-    for (let c = 0; c < 2; c++) { const o = c ? r : l, wo = c ? wr : wl; for (let i = 0; i < n; i++) { const x = this.rnd() * 2 - 1; this.n1[c] += (x - this.n1[c]) * cut; this.n2[c] += (this.n1[c] - this.n2[c]) * 0.045; this.n3[c] += (this.n2[c] - this.n3[c]) * 0.02; const s = (this.n1[c] - this.n2[c] + this.n3[c] * 5) * lvl; o[i] += s; wo[i] += s * .22; } }
-    // the hang: drops that never land become a held chord, slowly beating
-    const swell = Math.max(p.hold * p.hold * (3 - 2 * p.hold), p.converge ** 4 * 0.35);
-    if (swell > 1e-3) for (let i = 0; i < n; i++) {
-      const T = this.t + i / sr; let a = 0, b = 0;
-      for (let j = 0; j < 8; j++) { this.pad[j] = (this.pad[j] + PADF[j] * (1 + .0012 * Math.sin(T * 1.1 + j * 2)) / sr) % 1; const ph = this.pad[j] * 6.28318, s = (Math.sin(ph) + .16 * Math.sin(2 * ph) + .05 * Math.sin(3 * ph)) * PADG[j] * swell * (1 + .28 * Math.sin(T * (0.5 + j * .23) * 2 + j)); if (j % 2) { a += s; b += s * .5; } else { a += s * .5; b += s; } }
-      l[i] += a * .7; r[i] += b * .7; wl[i] += a * .5; wr[i] += b * .5;
+    for (const v of this.v) if (v.on) {
+      let i = 0; if (v.wait > 0) { i = Math.min(n, v.wait); v.wait -= i; }
+      let { ph, inc, a } = v; const { to, gk, dk, att, g, tick } = v, back = dk > 1; let last = tick ? v.ph : 0, m = v.n;
+      for (; i < n; i++) {
+        let s: number; if (tick) { const x = rnd() * 2 - 1; s = (x - last) * .6; last = x; } else { inc += (to - inc) * gk; ph += inc; s = Math.sin(ph); }
+        s *= a * (m < att ? m / att : 1); m++; a *= dk; l[i] += s * v.l; r[i] += s * v.r; wl[i] += s * v.l * v.wet; wr[i] += s * v.r * v.wet; if (back ? a > g : a < 2e-5) { v.on = false; break; }
+      }
+      v.ph = tick ? last : ph; v.inc = inc; v.a = a; v.n = m;
     }
-    this.t += n / sr;
+    // a rim of wet glass, very quietly holding the chord
+    this.padA += (this.padTo - this.padA) * (1 - Math.exp(-dt / (this.padTo > this.padA ? .9 : 1.3)));
+    if (this.padA > 1e-3) this.pad.forEach((p, j) => { const same = p.now === p.m; p.lv += ((same ? 1 : 0) - p.lv) * (1 - Math.exp(-dt / (same ? .5 : .12))); if (!same && p.lv < .03) p.now = p.m; if (!p.now) return; const f = hz(p.now + this.goal.skew * [.4, -.5, .3, -.35, .55, -.45][j]); const lv = this.padA * p.lv * .0125 * (p.now > 66 ? .6 : 1), d = f * TAU / sr;
+      for (let i = 0; i < n; i++) { const T = this.t + i / sr, tr = 1 + .3 * Math.sin(T * (.7 + j * .19) + j * 2); p.ph += d * 1.0009; p.ph2 += d * .9991; const a = Math.sin(p.ph) + .12 * Math.sin(2 * p.ph), b = Math.sin(p.ph2) + .12 * Math.sin(2 * p.ph2), x = a * lv * tr, y = b * lv * tr; l[i] += x; r[i] += y; wl[i] += x * .8; wr[i] += y * .8; } p.ph %= TAU; p.ph2 %= TAU; });
+    this.t += dt;
   }
 }

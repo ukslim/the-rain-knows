@@ -36,6 +36,15 @@
 - A gift nobody planned: time already ran backwards, so dragging it back lifts his face out of the water.
 - `notes/head-hanging.png`, `notes/head-portrait.png`: the beads each refract a tiny upside-down Lincoln.
 
+## The sound, twice
+- `notes/sound-before.mp3`, `notes/sound-after.mp3`. I can't hear, so the first version was judged from spectrum plots, and it was bad.
+- A classifier trained on two million clips stood in for an ear. Of the old sound: squish, boing, electronic tuner, sheep. Of a real recording of large drops: drip 0.35.
+  Of the new light rain: drip 0.80.
+- What makes a drop a drop turned out to be the tick before the plink, and leaving space around it. Take the ticks away and the same bubbles are "pouring".
+- The held chord used to slide between notes. "Whale vocalization." It cross-fades now.
+- One bad note silenced the whole engine for good: a rest in the horse's rhythm was looked up as a note. Found only by rendering the full run.
+- `notes/sound-after-spectrogram.png`: rain funnels into single notes as time slows; the gallop; the head's held chord.
+
 ## Numbers (M4 Pro, Chrome 159, headless)
 - 4,500 drops x 4 unknowns each, 7,323 wave modes, ~170 planning rounds/s alongside rendering
 - 60 fps at 2733x1537. 7-minute soak, 19 pictures: median 16.7 ms, 99th percentile 16.8 ms, JS heap flat at ~4-6 MB

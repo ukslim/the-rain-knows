@@ -50,7 +50,7 @@ What each must prove:
 - Audio individual plinks are statistical, not matched one-to-one with visible drops (there are ~1,000 a second). Touches are matched.
 - Camera is only opened by the "Your face" button. No microphone: the idea does not need it.
 ## 5. Not tested on real devices
-Real camera (mock footage only), Safari/Firefox/Windows/phones, and the sound by ear (spectra and levels only).
+Real camera (mock footage only), Safari/Firefox/Windows/phones, and the sound by a human ear (see 7 for what was used instead).
 
 ## 6. Second push: a film and a sculpture (John: "make this more jaw-dropping", 2026-12-25)
 - Chosen because both deepen the one idea (rain with foresight) instead of adding another. Both could have been impossible, so both were
@@ -65,3 +65,13 @@ Real camera (mock footage only), Safari/Firefox/Windows/phones, and the sound by
 - Fallback film re-recorded with the new acts: 68 s, 7.9 MB, loaded only when WebGPU is missing. Prompts to touch or drag are left out of it.
 - Order: Pearl, horse, head, then the rest. The strongest three come first.
 - Rejected: a 3D galloping horse in the air (no free animated model I trusted), a viewer's own head in 3D (needs a face-depth library).
+
+## 7. Sound, rewritten (John: "doesn't sound like drops falling into water, and neither does it sound musically satisfying", 2026-12-25)
+- John was right on both counts. The old rain was filtered noise plus 12 ms beeps. An AudioSet classifier heard "squish", "boing", "electronic tuner" and,
+  for one stretch, "sheep".
+- **Water.** No noise bed any more. Each drop is a tick, a late rising bubble (Minnaert pitch, published damping law) and a few stragglers. Settings came from a search
+  judged by that classifier (PANNs Cnn14) against recordings of real rain, within physically sensible ranges.
+- **Music.** D major throughout. Four bars lead to each picture, timed backwards from the moment so the cadence and the light arrive together. A tune while it
+  stands. Every frame of the horse is a note. The head hangs on an unresolved chord until it lands. A nudge puts the music out as well as the picture.
+- I did both, not one: the notes are themselves drops, so neither had to give way.
+- A classifier is not a listener. It can say "drip"; it cannot say "beautiful". That still needs a person.

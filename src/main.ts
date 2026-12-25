@@ -13,6 +13,8 @@ const approach = (left: number) => left > .7 ? 1 : left > .03 ? 0.035 + 0.965 * 
 const settle = (left: number) => left > 1 ? 1 : 0.014 + 0.986 * Math.max(0, left) ** 1.05;
 /** Wall-clock seconds between frames as the film gets up to speed: first you see eleven pictures, then you see a horse. */
 const SPIN = [3.4, 2.1, 1.5, 1.05, .75, .52, .36, .26, .19, .14, .11], STEP = 1 / 12, PLAY = 15, THICK = 6;
+/** Real seconds until simulated time has run down by `left`, if it runs at `speed(left, seconds from now)`. The music has to know. */
+const arrival = (left: number, speed: (l: number, t: number) => number) => { let t = 0; for (let i = 0; i < 900 && left > 1e-4; i++) { const v = speed(left, t), h = Math.min(.05, .04 * (left + .004) / v); left -= h * v; t += h; } return t; };
 type Phase = 'drizzle' | 'storm' | 'hold' | 'release' | 'replay' | 'film' | 'hang' | 'fall';
 export const FILM: Picture = { lum: new Float32Array(0), act: 'film' }, statuePicture = async (): Promise<Picture> => ({ ...await imagePicture('img/lincoln.jpg', 'He is still made of rain. Drag time back.'), act: 'statue' });
 const PROGRAMME: (() => Promise<Picture>)[] = [() => imagePicture('img/pearl.jpg'), async () => FILM, statuePicture, async () => clockPicture(), () => imagePicture('img/wave.jpg'), async () => textPicture('YOU\nARE\nHERE'), () => imagePicture('img/vangogh.jpg')];
@@ -107,7 +109,7 @@ export class Piece {
       case 'drizzle': void this.prepare(); this.fall(this.s + 1.2, this.drawing ? 25 : 210); to = this.s + dt; if (this.solved && !this.drawing && this.since > (this.count ? 1 : 0)) this.begin(); break;
       case 'film': {
         to = this.project(dt); rate = (to - this.s) / dt; const shut = this.beat >= 0 && (SPIN[this.beat] ?? 0) < .3; // at speed, a shutter: you only ever see the water at the instants it is a picture
-        const kn = Math.floor((to - this.T) / STEP + 1e-6), foot = [3, 5, 7, 9].indexOf((kn + 10) % 11); if (kn > this.shown && foot >= 0 && this.beat >= 0) this.rain.hoof([-.5, -.25, .25, .5][foot], [.75, .85, .85, 1][foot]); // her hooves land on the frames where they land
+        const kn = Math.floor((to - this.T) / STEP + 1e-6); if (kn > this.shown && this.beat >= 0) this.rain.frame((kn + 10) % 11, Math.floor((kn + 10) / 11), Math.max(STEP, SPIN[this.beat] ?? 0)); // every picture is a note
         if (shut) { still = true; const k = kn, Tk = this.T + k * STEP; if (k > this.shown && Tk >= this.s) { this.pool.advance(enc, Tk); this.pool.render(enc); this.s = Tk; } } this.shown = kn;
         if (this.ending && this.s > this.t0 && (this.quit += dt) > 1) { this.quit = 0; this.pool.drag = 0; this.phase = 'drizzle'; this.since = 0; this.horizon = this.s; this.count++; } break;
       }
@@ -126,8 +128,8 @@ export class Piece {
     this.s = to; this.rate += (rate - this.rate) * damp(18, dt);
     if (this.phase === 'storm' || this.phase === 'hang' || (this.phase === 'fall' && this.T - this.s > .1)) { this.pool.think(enc, clamp(Math.round(this.thinkRate * dt * (this.phase !== 'storm' ? 1 : this.statue ? .6 : this.since < 1 ? 1.4 : 1)), 1, 10), AIR - 0.02, this.bump); this.bump = 0; void this.pool.peek(); this.err += (this.pool.err - this.err) * damp(8, dt); }
     const left = this.T - this.s, p = this.phase; this.storm += ((p === 'storm' ? clamp(this.since / 2.2) : p === 'hold' || p === 'replay' || p === 'film' ? 1 : 0) - this.storm) * damp(1.6, dt);
-    const conv = p === 'film' ? .55 : p === 'hang' ? 1 : p === 'fall' ? .8 : p === 'storm' ? clamp(1 - left / 2.4) * clamp(1.3 - this.err) : p === 'hold' ? clamp(1 - Math.abs(left) * 4) * (this.nudged ? .1 : 1) : p === 'release' ? clamp(1 - this.since / 3) : 0;
-    this.rain.set({ rate: this.rate, density: lerp(170, 1000, this.storm), converge: conv, hold: p === 'hang' ? 1 : p === 'hold' && !this.nudged ? clamp(1 - Math.abs(left) * 12) : 0 });
+    const S = this.T - this.gap, coming = p === 'storm' || p === 'fall' || (p === 'replay' && this.replayDir > 0), eta = p === 'storm' ? this.statue ? arrival(S - this.s, settle) : arrival(left, approach) : p === 'fall' ? arrival(left, (l, t) => Math.min(.02 + .09 * (this.since + t), .17, approach(l))) : arrival(left, l => Math.min(1.6, 1.6 * approach(l)));
+    this.rain.set({ rate: this.rate, density: lerp(170, 1000, this.storm), eta: coming ? eta : 1e3, cycle: this.count, skew: this.nudged ? 1 : p === 'hold' && this.err > .6 ? .8 : 0, mode: coming ? 'toward' : p === 'drizzle' ? 'rain' : p === 'replay' ? 'release' : p as 'film' | 'hang' | 'hold' | 'release' });
     this.ui.certainty(p === 'storm' || p === 'hang' ? clamp(1 - this.err) : null);
     if (!still) this.pool.render(enc); const shot = this.camera(dt), h = ease(this.hero), g = ease(this.look3);
     this.ren.draw(enc, shot, { rate: clamp(Math.abs(this.rate), 0, 1.5), s: this.s, time: this.wall, focus: lerp(lerp(3.6, 4.55, h), 2.75, g), glow: 1, storm: this.storm, punch: this.punch += ((this.phase === 'film' ? 1 : 0) - this.punch) * damp(1.5, dt), exposure: lerp(lerp(2.1, 1.12, h), 1.7, g), fade: ease(this.wall / 1.1), dim: g, vignette: lerp(.55, .42, h), bloom: .13 });
