@@ -75,3 +75,16 @@ Real camera (mock footage only), Safari/Firefox/Windows/phones, and the sound by
   stands. Every frame of the horse is a note. The head hangs on an unresolved chord until it lands. A nudge puts the music out as well as the picture.
 - I did both, not one: the notes are themselves drops, so neither had to give way.
 - A classifier is not a listener. It can say "drip"; it cannot say "beautiful". That still needs a person.
+
+## 8. The making-of film (2026-12-25)
+- **A page, not a video.** The brief asked for an in-browser movie with animations and demonstrations. Every scene is a function of the position on the
+  soundtrack, so it scrubs, pauses and exports exactly. Diagrams do real sums: the same dispersion, optics and solver as the piece, in one or two dimensions.
+- **Footage is recorded** (720p, no sound of its own), because the film must also play where WebGPU doesn't, and must match the narration to the frame.
+- **Voice: Kokoro-82M, `af_heart`.** Apache 2.0 weights, runs offline, output free to publish. Of its voices this has the best published grade. I can't hear it:
+  a speech recogniser transcribed the narration, and again after mixing. "Muybridge" and "Kokoro" needed their phonemes corrected by hand.
+- **Boastful, but nothing untrue.** Times, counts and quotations come from the session log. The user's typing slips are corrected in quotations. The
+  "unopened frames" sheet uses other failures and says so on screen.
+- **A claim that didn't survive.** The script (and the piece's own "How?" panel) said that without the head's drops, or without the rest, there is no picture.
+  Rerunning one storm with each half silenced (tools/ablate.mjs) showed a portrait with a shattered face, and a broken mask. Both texts now say that.
+- Hosts that can't serve part of a file (python's http.server, for one) break seeking, so there the page fetches everything first.
+- Not tested: Safari, Firefox, real phones, and the voice by a human ear.

@@ -50,3 +50,12 @@
 - 60 fps at 2733x1537. 7-minute soak, 19 pictures: median 16.7 ms, 99th percentile 16.8 ms, JS heap flat at ~4-6 MB
   (four ~0.8 s stalls, each right after the test harness took a screenshot)
 - First picture about 9.5 s after page load. 27 KB of gzipped JavaScript, no runtime libraries.
+
+## Rebuilding the film
+1. `movie/script.mjs` is the narration, chapters, footage and sound cues. Everything is placed by line, so words can change freely.
+2. Kokoro: put `kokoro-v1.0.onnx` and `voices-v1.0.bin` (github.com/thewh1teagle/kokoro-onnx, releases) and a virtualenv `v` with `kokoro-onnx soundfile` in one folder, K.
+3. Work folder S: `URL=<a running build> node tools/clips.mjs S/clips` films the piece; `node tools/listen.mjs S/clips/<name>.wav S/clips/<name>.json` (GAIN=1.6) renders each clip's sound;
+   `node tools/demos.mjs S/snd` makes the tick, bubble and drop. S/snd also needs bed.wav and light.wav (`listen.mjs … rain`), bell.wav (proto/c/cat_centre.wav) and before.wav (4.6 s of notes/sound-before.mp3 from 2.6 s).
+4. `sh movie/build.sh K S` speaks, mixes and writes `public/movie/film.json` and `sound.m4a`. Stills: tools/stills.py.
+5. Look at it: `node tools/shots.mjs out cue+secs …`. Time it: `node tools/player.mjs 1440 900 2 secs …`. Export: `URL=<a running build> sh movie/export.sh S out.mp4` (also writes subtitles).
+Scenes are in `src/making/film.ts`, their sums in `src/making/sims.ts`, the player in `src/making/player.ts`.

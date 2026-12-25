@@ -1,0 +1,10 @@
+// The sounds the film takes apart, made with the piece's own synthesiser. usage: node tools/demos.mjs <out dir>
+import { rolldown } from 'rolldown'; import { writeFileSync } from 'fs'; const out = process.argv[2], sr = 48000, b = await rolldown({ input: new URL('../src/rainsynth.ts', import.meta.url).pathname }), { output } = await b.generate({ format: 'esm' }), { RainSynth, K } = await import('data:text/javascript;base64,' + Buffer.from(output[0].code).toString('base64'));
+let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+const wav = (f, L, R) => { const n = L.length, h = Buffer.alloc(44 + n * 4); let p = 0; for (let i = 0; i < n; i++) p = Math.max(p, Math.abs(L[i]), Math.abs(R[i])); h.write('RIFF', 0); h.writeUInt32LE(36 + n * 4, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(2, 22); h.writeUInt32LE(sr, 24); h.writeUInt32LE(sr * 4, 28); h.writeUInt16LE(4, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(n * 4, 40); for (let i = 0; i < n; i++) { h.writeInt16LE(L[i] / p * .8 * 32767 | 0, 44 + i * 4); h.writeInt16LE(R[i] / p * .8 * 32767 | 0, 46 + i * 4); } writeFileSync(f, h); };
+for (const kind of ['tick', 'bubble', 'drop']) {
+  const y = new RainSynth(sr, rnd), N = 128, len = Math.ceil(1.25 * sr / N), L = new Float32Array(len * N), R = L.slice(), q = [0, 1, 2, 3].map(() => new Float32Array(N)); y.goal = { ...y.goal, rate: 0, mode: 'hang' }; y.rate = 0; y.mode = 'hang'; const real = y.grain.bind(y);
+  y.grain = (...a) => { const tick = !!a[8]; if (kind === 'tick' ? tick : kind === 'bubble' ? !tick : true) real(...a); }; const hits = [[.02, 900], [.42, 1250], [.80, 760]]; let e = 0;
+  for (let i = 0; i < len; i++) { while (e < hits.length && hits[e][0] * sr <= i * N) { y.drop(hits[e][1], .5, 0, 1, .3); e++; } y.render(...q); L.set(q[0], i * N); R.set(q[1], i * N); } wav(`${out}/${kind}.wav`, L, R);
+}
+console.log('tick, bubble, drop'); process.exit(0);

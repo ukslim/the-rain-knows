@@ -5,4 +5,5 @@ Piece: **The Rain Knows**. See DECISIONS.md (why), MAKING_OF.md (story), brief.m
 - `npm run dev` (5199). `node tools/play.mjs name t1,t2,...` screenshots + stats. `lab.html`, `look.html` are dev pages.
 ## Status: release candidate, all planned work done
 Tests: tools/act.mjs (interactions), play.mjs (timeline), soak.mjs, fallback.mjs, film.mjs (deterministic render).
-## Next (separate phase): the "making of" film. Raw material is in MAKING_OF.md and notes/.
+## The making-of film: done
+`making.html`, `src/making/`, `movie/`. How to rebuild: end of MAKING_OF.md. Exported mp4 and subtitles are in `export/` (not in git).
