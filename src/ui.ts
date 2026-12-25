@@ -61,7 +61,7 @@ export class Ui {
   private sound(on: boolean) { this.soundTouched = true; if (on) void this.p.rain.start().catch(() => this.sound(false)); this.p.rain.mute(!on); this.snd.setAttribute('aria-pressed', String(on)); this.snd.textContent = on ? 'Sound: on' : 'Sound: off'; }
   private enter(m: 'write' | 'draw' | 'face') {
     this.leave(); this.mode = m; this.bar.classList.remove('on'); this.scrubber(false); $('#write').hidden = m !== 'write'; $('#act').hidden = m === 'write'; if (m === 'write') { $('#write input').focus(); return; }
-    this.p.release(); this.p.drawing = true; void this.say(m === 'draw' ? 'Draw on the floor of the pool.' : 'Look into the water.', 4);
+    this.p.clear(); this.p.drawing = true; void this.say(m === 'draw' ? 'Draw on the floor of the pool.' : 'Look into the water.', 4);
   }
   private leave() {
     if (!this.mode) return; this.mode = null; this.p.drawing = false; $('#write').hidden = $('#act').hidden = $('#mirror').hidden = true; this.bar.classList.add('on'); this.stream?.getTracks().forEach(t => t.stop()); this.stream = null; this.strokes = []; this.px = []; this.paint(); this.hush();

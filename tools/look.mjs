@@ -1,9 +1,4 @@
-import { launch } from './chrome.mjs';
-const { browser, page } = await launch(1440, 810);
-await page.goto('http://localhost:5199/look.html'); await page.waitForFunction('window.ready', { timeout: 90000 });
-const S = [['low', 'T-1.2', { eye: [0.4, 0.62, 3.6], at: [0, 0.45, 0], fov: 0.75 }, { focus: 3.4 }], ['mid', 'T-0.2', { eye: [1.6, 1.9, 3.0], at: [0, 0, 0], fov: 0.75 }, { focus: 3.6, rate: .4 }],
-  ['top', 'T', { eye: [0, 3.5, 1.1], at: [0, -0.62, -0.02], fov: 0.7 }, { rate: 0.0, focus: 4.6 }], ['close', 'T', { eye: [0.7, 0.75, 1.7], at: [0, 0.05, 0.1], fov: 0.7 }, { rate: 0, focus: 1.1 }]];
-S.push(['ortho', 'T', { eye: [0, 40, 0.01], at: [0, 0, 0], fov: 0.075 }, { rate: 0, focus: 40 }]);
-const only = process.argv[2]?.split(',');
-for (const [n, t, sh, k] of S) { if (only && !only.includes(n)) continue; await page.evaluate((t, sh, k) => shot(eval(t), sh, k), t, sh, k); await page.screenshot({ path: `shots/tmp/look-${n}.png` }); }
-await browser.close();
+// Captions over the busiest pictures. usage: node tools/look.mjs desk|phone
+import { launch } from './chrome.mjs'; const ph = process.argv[2] === 'phone', k = process.argv[2], { browser, page } = await launch(ph ? 390 : 1440, ph ? 844 : 810, { dpr: ph ? 2 : 1 }), sl = s => new Promise(r => setTimeout(r, s * 1000)), U = f => page.waitForFunction(f, { timeout: 25000, polling: 30 }), S = n => page.screenshot({ path: `shots/tmp/look-${k}-${n}.png` });
+await page.goto(process.env.URL ?? 'http://localhost:5199/'); await U(() => window.piece); await page.evaluate(() => { document.querySelector('#bar').classList.add('on'); piece.request([acts.FILM]); });
+await U(() => piece.phase === 'film' && piece.beat === 0); await sl(1.2); await S('film'); await page.evaluate(() => piece.clear()); await page.evaluate(async () => piece.request([await acts.statuePicture()])); await U(() => piece.phase === 'hang'); await sl(4.6); await S('hang'); await page.evaluate(() => piece.letFall()); await U(() => piece.phase === 'hold'); await sl(3); await S('hold'); console.log(k, 'portrait error', await page.evaluate(() => piece.err)); await browser.close(); process.exit(0);

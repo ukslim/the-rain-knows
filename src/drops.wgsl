@@ -18,6 +18,7 @@ fn proj(w:vec3f)->vec3f{ let d=w-cam.eye; let z=dot(d,cam.fwd); return vec3f(dot
     let h=d.seed*16777216.; let hi=floor(h/4096.); let e=vec2f(hi,h-hi*4096.)/4095.*2.-1.; var n=vec3f(e,1.-abs(e.x)-abs(e.y)); if(n.z<0.){ n=vec3f((1.-abs(e.yx))*select(vec2f(-1.),vec2f(1.),e>=vec2f(0.)),n.z); } n=normalize(n);
     let face=smoothstep(-.12,.22,dot(n,normalize(cam.eye-a))); lit=.015+face*(.10+1.75*tone*tone); alpha=mix(.10,1.,face); r=mix(.0062,.0092,tone)*mix(1.,.6,smoothstep(.2,1.,cam.rate)); }
   if(part>0u&&d.kind>1.05&&d.kind<1.5){ alpha=mix(.12,1.,smoothstep(.01,.12,cam.rate)); }
+  if(d.kind>1.7&&d.kind<1.9){ let over=smoothstep(W*1.25,W*.8,max(abs(a.x),abs(a.z)))*smoothstep(2.6,1.2,a.y); alpha*=mix(.75,.22,over); } // the film's rain keeps out of the light's way
   let vis=alpha; let px=2./(cam.res.y); let rs=r/(pa.z*cam.fov); let coc=abs(1./pa.z-1./cam.focus)*.0085/cam.fov; let R=max(rs+coc,px*.55);
   alpha=vis*(rs*rs)/(R*R);
   let sa=pa.xy*vec2f(cam.aspect,1.); let sb=pb.xy*vec2f(cam.aspect,1.); let ax=sb-sa; let len=length(ax); let u=select(vec2f(0.,1.),ax/max(len,1e-6),len>1e-5); let n=vec2f(-u.y,u.x);
@@ -29,6 +30,12 @@ fn proj(w:vec3f)->vec3f{ let d=w-cam.eye; let z=dot(d,cam.fwd); return vec3f(dot
 @fragment fn fs(v:V)->@location(0) vec4f{
   let y=v.uv.y-clamp(v.uv.y,0.,v.k.z); let q=vec2f(v.uv.x,y); let d2=dot(q,q); if(d2>1.){discard;}
   let blur=v.k.w; let edge=mix(smoothstep(1.,.82,d2),smoothstep(1.,.75,d2),blur);
+  // A falling drop is a smear of light, not a glass rod: as time speeds up the lens dissolves into a soft, tapered streak.
+  let streak=smoothstep(.02,.38,v.k.z); let along=clamp((v.uv.y+1.)/(v.k.z+2.),0.,1.);
+  let ends=pow(max(sin(PI*pow(along,mix(1.,.8,smoothstep(1.,6.,v.k.z)))),0.),mix(1.6,.7,smoothstep(1.,6.,v.k.z)));
+  let soft=exp(-3.4*v.uv.x*v.uv.x)*(1.-v.uv.x*v.uv.x)*ends*1.15;
+  let glow=SKY*.62+vec3f(1.,.93,.82)*.42; let a=mix(edge,soft,streak)*v.k.y*mix(1.,1.25,streak);
+  if(a<.0008){discard;} if(streak>=1.){return vec4f(glow,1.)*a;} // nothing of the lens left to see: don't trace it
   // a real little ball lens: refract in, refract out, look at the world through it
   let u=v.w.xy; let s=vec2f(-u.y,u.x)*q.x*.985+u*q.y*.985; let nz=sqrt(max(1.-dot(s,s),0.)); let view=normalize(v.c-cam.eye);
   let sr=normalize(cross(view,cam.up)); let su=cross(sr,view); let n=normalize(sr*s.x+su*s.y-view*nz);
@@ -37,10 +44,6 @@ fn proj(w:vec3f)->vec3f{ let d=w-cam.eye; let z=dot(d,cam.fwd); return vec3f(dot
   let hs=pow(clamp(dot(n,normalize(vec3f(0.,1.001,0.)-view)),0.,1.),90.); col+=vec3f(1.7,1.5,1.25)*hs*9.; // daylight pours down the shaft: every drop carries a bright cap and a glowing rim
   col+=SKY*.24+vec3f(1.5,1.45,1.35)*.8*pow(clamp(1.-nz,0.,1.),2.2)*(.35+.65*max(n.y,0.));
   if(v.w.z>0.){ let rim=pow(1.-nz,1.6); col=col*(.08+1.0*v.w.z)+vec3f(.62,.70,.80)*v.w.z*(.16+1.15*rim+.7*max(-s.y,0.)); }
-  // A falling drop is a smear of light, not a glass rod: as time speeds up the lens dissolves into a soft, tapered streak.
-  let streak=smoothstep(.02,.38,v.k.z); let along=clamp((v.uv.y+1.)/(v.k.z+2.),0.,1.);
-  let ends=pow(max(sin(PI*pow(along,mix(1.,.8,smoothstep(1.,6.,v.k.z)))),0.),mix(1.6,.7,smoothstep(1.,6.,v.k.z)));
-  let soft=exp(-3.4*v.uv.x*v.uv.x)*(1.-v.uv.x*v.uv.x)*ends*1.15;
-  let glow=SKY*.62+vec3f(1.,.93,.82)*.42; col=mix(col,glow,streak); let a=mix(edge,soft,streak)*v.k.y*mix(1.,1.25,streak);
+  col=mix(col,glow,streak);
   return clamp(vec4f(col,1.)*a,vec4f(0.),vec4f(20.));
 }

@@ -25,7 +25,7 @@ for it in range(1,its+1):
         j,cx,sx,cy,sy,E,Aj=batch(i,A); I1=torch.zeros_like(E); I2=torch.zeros_like(E)
         for k in range(K): S_,C_=wave(j,k); I1+=Q[k]*S_; I2+=Q[k]*(w_*C_-gam*S_)
         E1=E*I1; gr[0,j]=(E1*sx*fm*cy).sum(1)*A[j]; gr[1,j]=(E1*cx*sy*fn).sum(1)*A[j]; gr[2,j]=(E*I2*cx*cy).sum(1)*A[j]; gr[3,j]=-(E1*cx*cy).sum(1)*2*u[j]*s
-    m1=.9*m1+.1*gr; m2=.985*m2+.015*gr*gr; f=.03+.485*(1+math.cos(math.pi*it/its)); d=f*lr*(m1/(1-.9**it))/((m2/(1-.985**it)).sqrt()+1e-12)
+    m1=.9*m1+.1*gr; m2=.985*m2+.015*gr*gr; f=.03+.485*(1+math.cos(math.pi*it/its)); d=(.45 if len(sys.argv)>8 else 1)*f*lr*(m1/(1-.9**it))/((m2/(1-.985**it)).sqrt()+1e-12)
     x=(x-d[0]).clamp(.004,.996); y=(y-d[1]).clamp(.004,.996); t=torch.remainder(t-d[2],P); u=(u-d[3]).abs().clamp(max=4)
     if it%12==0 and it<its*.8: # drops that have shrunk away are re-aimed at wherever, whenever the pictures most want a push
         dead=torch.nonzero(u*u<.004*(u*u).max().clamp(max=4)).ravel(); n=min(len(dead),B*2)

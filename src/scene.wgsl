@@ -53,7 +53,7 @@ fn under(ro:vec3f,rd:vec3f,jit:f32,lod:f32)->vec3f{
   var c=vec3f(0.); let dn=clamp(-p.y/DEEP,0.,1.);
   if(p.y<-DEEP+.002){
     let g=.80+.09*(fbm(p.xz*5.)-.5)+.03*(vn(p.xz*60.)-.5); let e=W-max(abs(p.x),abs(p.z));
-    c=vec3f(.98,.97,.93)*g*(pow(max(light(p,lod),vec3f(0.)),vec3f(1.3))*SUN*.50+vec3f(.004,.030,.078)*(1.-.5*exp(-e*7.)));
+    c=vec3f(.98,.97,.93)*g*(pow(max(light(p,lod),vec3f(0.)),vec3f(1.3+.75*cam.tail))*SUN*(.50+.04*cam.tail)+vec3f(.004,.030,.078)*(1.-.5*exp(-e*7.)));
   } else {
     let u=select(p.x,p.z,abs(p.x)>abs(p.z)); let g=.55+.18*fbm(vec2f(u*2.,p.y*2.)+3.);
     // walls catch the spill of the floor and a grazing rim of sun

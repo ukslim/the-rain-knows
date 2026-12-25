@@ -1,11 +1,11 @@
 :root{--ink:#e9efe9;--dim:#e9efe999;--gold:#ffdfa6;font:400 16px/1.4 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:#04070b}
 *{box-sizing:border-box;margin:0}[hidden]{display:none!important}
 body{height:100dvh;overflow:hidden;background:#04070b;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-canvas{position:fixed;inset:0;width:100vw;height:100dvh;display:block;touch-action:none}#ink{pointer-events:none}
+canvas{position:fixed;inset:0;width:100vw;height:100dvh;display:block;touch-action:none}#ink{pointer-events:none;background:linear-gradient(#0000,#04070b66 45%,#04070bd9) 0 100%/100% max(18dvh,150px) no-repeat}
 button,input{font:inherit;color:inherit;background:none;border:0;padding:0}button{cursor:pointer}
 button:focus-visible,input:focus-visible{outline:1px solid var(--gold);outline-offset:6px;border-radius:2px}
 #say{position:fixed;left:50%;bottom:calc(112px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(34em,86vw);text-align:center;font:300 clamp(19px,1.7vw,27px)/1.35 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;text-wrap:balance;text-shadow:0 0 22px #000c,0 0 3px #000a;opacity:0;transition:opacity 1.1s;pointer-events:none}
-#say.on{opacity:1}
+#say.on{opacity:1}#say:not(:empty)::before{content:"";position:absolute;z-index:-1;inset:-2.2em -2.6em;background:radial-gradient(closest-side,#04070ba0,#04070b66 50%,#04070b00)}
 #bar,#write,#act{position:fixed;left:50%;bottom:calc(34px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:34px;align-items:baseline;white-space:nowrap}
 #bar{opacity:0;pointer-events:none;transition:opacity 1.4s}#bar.on{opacity:1!important;pointer-events:auto}
 #bar button,#act button,#write button,#snd,#how,#nudge{color:var(--dim);transition:color .25s;padding:8px 2px;text-shadow:0 0 12px #000}

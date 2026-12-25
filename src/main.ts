@@ -24,7 +24,7 @@ export class Piece {
   private statues: Promise<Statue> | null = null; private statue: Statue | null = null; private gap = 0; private look3 = 0; private orbit = 0;
   private pending: number[] = []; private horizon = 0; private wide = false; private storm = 0; private bump = 0; private touches = 0; private lateTouch = false;
   private worker = new TargetWorker(); private jobs = new Map<number, (F: Float32Array) => void>(); private jid = 0;
-  private shown = -1; private quit = 0;
+  private punch = 0; private shown = -1; private quit = 0;
   private scrub = false; private scrubTo = 0; private replayDir = -1; private holdFor = 9;
   private drift = 0.6; private yaw = 0; private pitch = 0; private yawT = 0; private pitchT = 0; private mx = 0; private my = 0; private mxs = 0; private mys = 0; private lastTouch: [number, number] | null = null;
   private scale = 1; private slow = 0; private frames = 0; private thinkRate = 170; private avg = 1 / 60;
@@ -58,6 +58,8 @@ export class Piece {
   }
   /** Start the projector. */
   private roll() { this.t0 = Math.max(this.s + AIR, this.horizon); this.pool.plan = null; Object.assign(this, { phase: 'film', since: 0, poured: 0, beat: -1, beatAt: 0, ending: false, touchedFilm: 0, pending: [], wide: false, touches: 0, T: this.t0 + this.reel!.P }); this.ui.storm(this.count); }
+  /** Someone wants the floor: finish whatever is on it. */
+  clear() { if (this.phase === 'film') this.ending = true; this.letFall(); this.release(); }
   letFall() { if (this.phase === 'hang') { this.ui.hush(); this.phase = 'fall'; this.since = 0; } }
   /** Where the film has got to, `dt` of real time later. Returns simulation time. */
   private project(dt: number): number {
@@ -122,13 +124,13 @@ export class Piece {
     }
     for (let k = Math.max(1, Math.ceil(Math.abs(to - this.s) / 0.2)), a = this.s, i = 1; i <= k; i++) this.pool.advance(enc, a + (to - a) * i / k);
     this.s = to; this.rate += (rate - this.rate) * damp(18, dt);
-    if (this.phase === 'storm' || this.phase === 'hang' || (this.phase === 'fall' && this.T - this.s > .1)) { this.pool.think(enc, clamp(Math.round(this.thinkRate * dt * (this.since < 1 ? 1.4 : 1)), 1, 10), AIR - 0.02, this.bump); this.bump = 0; void this.pool.peek(); this.err += (this.pool.err - this.err) * damp(8, dt); }
+    if (this.phase === 'storm' || this.phase === 'hang' || (this.phase === 'fall' && this.T - this.s > .1)) { this.pool.think(enc, clamp(Math.round(this.thinkRate * dt * (this.phase === 'hang' ? 1.5 : this.phase !== 'storm' ? 1 : this.statue ? .6 : this.since < 1 ? 1.4 : 1)), 1, 10), AIR - 0.02, this.bump); this.bump = 0; void this.pool.peek(); this.err += (this.pool.err - this.err) * damp(8, dt); }
     const left = this.T - this.s, p = this.phase; this.storm += ((p === 'storm' ? clamp(this.since / 2.2) : p === 'hold' || p === 'replay' || p === 'film' ? 1 : 0) - this.storm) * damp(1.6, dt);
     const conv = p === 'film' ? .55 : p === 'hang' ? 1 : p === 'fall' ? .8 : p === 'storm' ? clamp(1 - left / 2.4) * clamp(1.3 - this.err) : p === 'hold' ? clamp(1 - Math.abs(left) * 4) * (this.nudged ? .1 : 1) : p === 'release' ? clamp(1 - this.since / 3) : 0;
     this.rain.set({ rate: this.rate, density: lerp(170, 1000, this.storm), converge: conv, hold: p === 'hang' ? 1 : p === 'hold' && !this.nudged ? clamp(1 - Math.abs(left) * 12) : 0 });
     this.ui.certainty(p === 'storm' || p === 'hang' ? clamp(1 - this.err) : null);
     if (!still) this.pool.render(enc); const shot = this.camera(dt), h = ease(this.hero), g = ease(this.look3);
-    this.ren.draw(enc, shot, { rate: clamp(Math.abs(this.rate), 0, 1.5), s: this.s, time: this.wall, focus: lerp(lerp(3.6, 4.55, h), 2.75, g), glow: 1, storm: this.storm, exposure: lerp(lerp(2.1, 1.12, h), 1.7, g), fade: ease(this.wall / 1.1), dim: g, vignette: lerp(.55, .42, h), bloom: .13 });
+    this.ren.draw(enc, shot, { rate: clamp(Math.abs(this.rate), 0, 1.5), s: this.s, time: this.wall, focus: lerp(lerp(3.6, 4.55, h), 2.75, g), glow: 1, storm: this.storm, punch: this.punch += ((this.phase === 'film' ? 1 : 0) - this.punch) * damp(1.5, dt), exposure: lerp(lerp(2.1, 1.12, h), 1.7, g), fade: ease(this.wall / 1.1), dim: g, vignette: lerp(.55, .42, h), bloom: .13 });
     this.dev.queue.submit([enc.finish()]);
   }
   private arrive() {

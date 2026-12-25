@@ -109,7 +109,7 @@ export class Pool {
   }
   /** Queue the drops of a looping film that land before `until`; returns how many loops-and-drops have been queued so far. */
   pour(f: Film, t0: number, from: number, until: number) {
-    const out: number[] = []; let i = from; for (;; i++) { const t = t0 + Math.floor(i / f.n) * f.P + f.t[i % f.n]; if (t >= until || out.length >= 4096 * DS) break; const k = i % f.n; out.push(f.x[k], f.y[k], t, 1, f.r[k], f.amp[k], (i * .61803) % 1, 2); }
+    const out: number[] = []; let i = from; for (;; i++) { const t = t0 + Math.floor(i / f.n) * f.P + f.t[i % f.n]; if (t >= until || out.length >= 4096 * DS) break; const k = i % f.n; out.push(f.x[k], f.y[k], t, 1, f.r[k], f.amp[k], (i * .61803) % 1, 1.8); }
     const m = out.length / DS; if (!m) return i; const a = new Float32Array(out), first = Math.min(m, CAP - this.head); this.dev.queue.writeBuffer(this.drops, this.head * DS * 4, a, 0, first * DS); if (first < m) this.dev.queue.writeBuffer(this.drops, 0, a, first * DS); this.head = (this.head + m) % CAP; return i;
   }
   /** Tell free drops that are still pending they belong to the plan's bookkeeping too. */
