@@ -56,5 +56,5 @@ Early on, shortlist ideas and discard the most obvious and cliched. An idea will
 ## Finishing
 - Finish when two consecutive critiques find nothing that would noticeably improve the experience.
 - The "making of" is a separate later phase. For now, just collect good material for it.
-- Don't spoil the surprise: progress updates and the final message must not reveal what the piece is. Tell me how to run
-  it, whether I need sound, camera or microphone, and any known problems. Put everything else in the notes files.
+- Spoilers are fine (John said so mid-run). In the final message, say how to run it, whether it needs sound, camera or
+  microphone, and any known problems.

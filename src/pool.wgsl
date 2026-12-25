@@ -98,3 +98,11 @@ var<workgroup> pt:array<vec4f,96>;
   d.t = clamp(d.t-st.w, u.s1+u.lead, u.T-.03);
   drops[i] = d;
 }
+
+// "The same storm, a blink out of step": shift every planned drop's landing by up to +-bump seconds. The opposite sign undoes it.
+@compute @workgroup_size(64) fn jitter(@builtin(global_invocation_id) id:vec3u) {
+  let d = drops[id.x]; if (d.kind != 1.) { return; }
+  drops[id.x].t = d.t + u.bump*(2.*d.seed-1.);
+}
+// Call off every drop that has not yet entered the room.
+@compute @workgroup_size(64) fn cancel(@builtin(global_invocation_id) id:vec3u) { if (drops[id.x].t > u.s1+u.lead) { drops[id.x].kind = 0.; } }

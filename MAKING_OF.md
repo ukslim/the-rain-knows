@@ -10,3 +10,8 @@
 - Planner speed: 5.8 ms per iteration -> 7.1 (sharing trig between mirror modes made it *worse*) -> 2.2 ms after giving each
   raindrop its own 64-thread workgroup. 4,500 drops x 7,100 wave modes x forward + gradient. A storm costs ~0.65 s of GPU.
 - Sign bug: a crest focuses light, a trough spreads it. For a while the rain painted a photographic negative.
+- `notes/fail-panda.png`: "The Panda with a Pearl Earring". The picture was mathematically right from infinitely far above, but the
+  camera looks at each spot on the floor through a *different* piece of rippled water. Fix: the solver now traces the viewer's
+  sight line through the water too (exact Snell, fixed-point inverse). The rain knows where you are standing.
+- `notes/hero-v1.png`: first good hero frame.
+- Rewind is exact, not recorded: every wave mode is rotated backwards and each drop's ripple subtracted at its moment of impact.

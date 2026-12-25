@@ -2,7 +2,7 @@
  * Picture -> the exact water surface whose refracted sunlight paints that picture on the pool floor.
  * Solves det(I - c Hess h)(x) * T(x - c grad h) = 1 (Monge-Ampere) by a homotopy fixed point in cosine space.
  */
-import { L, M, REFR } from './phys';
+import { DEPTH, L, M, REFR } from './phys';
 const N = 192;
 const C = new Float32Array(M * N), S = new Float32Array(M * N), K2 = new Float32Array(M * M);
 for (let m = 0; m < M; m++) for (let i = 0; i < N; i++) { const o = Math.PI * m * (i + 0.5) / N; C[m * N + i] = Math.cos(o); S[m * N + i] = Math.sin(o); }
@@ -25,10 +25,18 @@ function synth(F: Float32Array, A: Float32Array, B: Float32Array, out: Float32Ar
 }
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export interface TargetOpts { hp?: number; gain?: number; floor?: number; ceil?: number; its?: number }
+/** Where on the floor (metres) does an eye at `e` see, looking through surface point (x,y) with slope (gx,gy)? Exact Snell. */
+const V = [0, 0];
+function seeThrough(e: number[], x: number, y: number, gx: number, gy: number) {
+  let dx = x - e[0], dy = -e[1], dz = y - e[2]; const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
+  const nl = 1 / Math.sqrt(1 + gx * gx + gy * gy), nx = -gx * nl, ny = nl, nz = -gy * nl, eta = 1 / 1.333, ci = -(dx * nx + dy * ny + dz * nz);
+  const k = eta * ci - Math.sqrt(1 - eta * eta * (1 - ci * ci)), ry = eta * dy + k * ny; const s = DEPTH / -ry;
+  V[0] = x + (eta * dx + k * nx) * s; V[1] = y + (eta * dz + k * nz) * s;
+}
+export interface TargetOpts { hp?: number; gain?: number; floor?: number; ceil?: number; its?: number; eye?: [number, number, number] }
 /** lum: N*N luminance 0..1. Returns M*M height coefficients plus the picture we are aiming for. */
 export function solveTarget(lum: Float32Array, o: TargetOpts = {}): { F: Float32Array; T: Float32Array; err: number } {
-  const { hp = 7, gain = 1.9, floor = 0.22, ceil = 3.4, its = 44 } = o;
+  const { hp = 6.5, gain = 2.3, floor = 0.26, ceil = 3.2, its = 48, eye = [0, 3.5, 1.1] } = o;
   let F = dct(lum);
   for (let n = 0; n < M; n++) for (let m = 0; m < M; m++) { const r = Math.hypot(m, n); F[n * M + m] *= r < M ? (1 - Math.exp(-((r / hp) ** 2) / 2)) * Math.exp(-((r / (M * 0.72)) ** 4)) : 0; }
   F[0] = 0;
@@ -40,8 +48,8 @@ export function solveTarget(lum: Float32Array, o: TargetOpts = {}): { F: Float32
   // homotopy: raise the picture's contrast slowly so the sheet of light never folds
   const H = new Float32Array(M * M), a = Math.PI / L, c = REFR;
   const Fx = new Float32Array(M * M), Fy = Fx.slice(), Fxx = Fx.slice(), Fyy = Fx.slice(), Fxy = Fx.slice();
-  const hx = new Float32Array(N * N), hy = hx.slice(), hxx = hx.slice(), hyy = hx.slice(), hxy = hx.slice(), rhs = hx.slice();
-  let err = 0;
+  const hx = new Float32Array(N * N), hy = hx.slice(), hxx = hx.slice(), hyy = hx.slice(), hxy = hx.slice(), rhs = hx.slice(), ti = hx.slice();
+  let err = 0, lastMean = 1;
   const lt = Float32Array.from(T, Math.log);
   for (let it = 0; it < its; it++) {
     const p = smooth(0, its * 0.6, it + 1), om = 0.62;
@@ -50,15 +58,24 @@ export function solveTarget(lum: Float32Array, o: TargetOpts = {}): { F: Float32
     err = 0; let mr = 0;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const i = y * N + x;
-      let u = Math.abs(x - c * hx[i] / L * N), v = Math.abs(y - c * hy[i] / L * N);
+      // This beam lands at (X,Y). Which bit of water will the viewer see that spot through? Aim for the picture *they* expect there.
+      // (H is a depression map, so true slopes are -hx,-hy.)
+      const X = (x + 0.5) / N * L - L / 2 - c * hx[i], Y = (y + 0.5) / N * L - L / 2 - c * hy[i]; let sx = X, sy = Y;
+      for (let q = 0; q < 5; q++) {
+        const gu = Math.min(N - 1, Math.max(0, Math.round((sx / L + 0.5) * N - 0.5))), gv = Math.min(N - 1, Math.max(0, Math.round((sy / L + 0.5) * N - 0.5))), g = gv * N + gu;
+        seeThrough(eye, sx, sy, -hx[g], -hy[g]); if (q < 4) { sx += (X - V[0]) * 0.8; sy += (Y - V[1]) * 0.8; }
+      }
+      seeThrough(eye, sx, sy, 0, 0);
+      let u = Math.abs((V[0] / L + 0.5) * N - 0.5), v = Math.abs((V[1] / L + 0.5) * N - 0.5);
       u = Math.min(u, 2 * (N - 1) - u); v = Math.min(v, 2 * (N - 1) - v); u = Math.min(N - 1.001, Math.max(0, u)); v = Math.min(N - 1.001, Math.max(0, v));
       const iu = u | 0, iv = v | 0, fu = u - iu, fv = v - iv, b = iv * N + iu;
       const t = Math.exp(p * ((lt[b] * (1 - fu) + lt[b + 1] * fu) * (1 - fv) + (lt[b + N] * (1 - fu) + lt[b + N + 1] * fu) * fv));
       let d2 = c * c * (hxx[i] * hyy[i] - hxy[i] * hxy[i]); d2 = Math.max(-1.5, Math.min(1.5, d2));
-      const det = 1 - c * (hxx[i] + hyy[i]) + d2; err += (det * t - 1) ** 2;
-      rhs[i] = 1 - 1 / t + d2; mr += rhs[i];
+      const det = 1 - c * (hxx[i] + hyy[i]) + d2; err += (det * t * lastMean - 1) ** 2;
+      rhs[i] = d2; ti[i] = 1 / t; mr += ti[i];
     }
-    err = Math.sqrt(err / (N * N));
+    err = Math.sqrt(err / (N * N)); mr /= N * N; lastMean = mr; // light is conserved: areas must still tile the floor
+    for (let i = 0; i < rhs.length; i++) rhs[i] += 1 - ti[i] / mr;
     const R = dct(rhs);
     for (let n = 0; n < M; n++) for (let m = 0; m < M; m++) { const j = n * M + m; if (m * m + n * n >= M * M || j === 0) { H[j] = 0; continue; } H[j] += om * (-R[j] / (c * K2[j]) - H[j]); }
   }

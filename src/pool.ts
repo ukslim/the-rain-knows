@@ -35,7 +35,7 @@ export class Pool {
       ...names.map((n, k) => ({ binding: k + 1, visibility: 4, buffer: { type: (n === 'modes' ? 'read-only-storage' : 'storage') as GPUBufferBindingType } }))] });
     this.poolBG = dev.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: this.uni, size: 48 } }, ...names.map((n, k) => ({ binding: k + 1, resource: { buffer: this.bufs[n] } }))] });
     const mod = dev.createShaderModule({ code: poolSrc }), lay = dev.createPipelineLayout({ bindGroupLayouts: [bgl] });
-    for (const e of ['findHits', 'evolve', 'tables', 'predict', 'measure', 'descend']) this.pipes[e] = dev.createComputePipeline({ layout: lay, compute: { module: mod, entryPoint: e } });
+    for (const e of ['findHits', 'evolve', 'tables', 'predict', 'measure', 'descend', 'jitter', 'cancel']) this.pipes[e] = dev.createComputePipeline({ layout: lay, compute: { module: mod, entryPoint: e } });
     // synthesis
     this.surf = dev.createTexture({ size: [512, 512], format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
     buf('grid', M * M * 4); buf('tmp', 512 * M * 8); buf('cs', 512 * M * 8);
@@ -123,6 +123,13 @@ export class Pool {
       p.setPipeline(this.pipes.measure); p.dispatchWorkgroups(1); p.setPipeline(this.pipes.descend); p.dispatchWorkgroups(n);
     }
     p.end(); this.iters += its;
+  }
+  cancel(enc: GPUCommandEncoder, lead: number) { const o = this.u(this.s, this.s, lead), p = enc.beginComputePass(); p.setBindGroup(0, this.poolBG, o); p.setPipeline(this.pipes.cancel); p.dispatchWorkgroups(CAP / 64); p.end(); }
+  /** Plan around everything in the ring, whatever it belongs to. */
+  widen() { if (this.plan) { this.plan.count = CAP; } }
+  /** Knock every planned drop up to `amount` seconds off its mark (repeatable: the opposite sign restores it). */
+  jitter(enc: GPUCommandEncoder, amount: number) {
+    const o = this.u(this.s, this.s, 0, amount), p = enc.beginComputePass(); p.setBindGroup(0, this.poolBG, o); p.setPipeline(this.pipes.jitter); p.dispatchWorkgroups(CAP / 64); p.end();
   }
   render(enc: GPUCommandEncoder) {
     const p = enc.beginComputePass(); p.setBindGroup(0, this.synBG); p.setPipeline(this.pipes.scatter); p.dispatchWorkgroups(Math.ceil(this.modes.count / 64));

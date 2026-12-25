@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Rain Knows</title><meta name="description" content="A few thousand raindrops, each falling in exactly the right place."><meta name="theme-color" content="#04070b">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 3c5 8 9 12 9 17a9 9 0 0 1-18 0c0-5 4-9 9-17z' fill='%23d8e6e4'/></svg>">
+</head>
+<body>
+<canvas id="c" aria-label="Rain falling through a skylight into a square pool. The ripples bend sunlight into pictures on the pool floor."></canvas>
+<canvas id="ink" aria-hidden="true"></canvas>
+<p id="say" role="status" aria-live="polite"></p>
+<div id="mirror" hidden><video playsinline muted></video><i></i></div>
+<div id="time" hidden><input type="range" min="0" max="1" step="0.0005" value="0.8" aria-label="Turn back time"><div><span>drag to turn back time</span><button id="nudge" type="button">nudge every drop</button></div></div>
+<div id="sure" aria-hidden="true"><span>how sure the rain is</span><i><b></b></i></div>
+<nav id="bar">
+  <button type="button" data-do="write">Write</button><button type="button" data-do="draw">Draw</button><button type="button" data-do="face">Your face</button>
+</nav>
+<form id="write" hidden><input type="text" maxlength="60" autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="tell the rain what to say" aria-label="Tell the rain what to say"><button type="submit">Let it rain</button></form>
+<div id="act" hidden><button type="button" id="cancel">Cancel</button><button type="button" id="go">Let it rain</button></div>
+<button id="snd" type="button" aria-pressed="false">sound on</button>
+<div id="fallback" hidden><video muted loop playsinline preload="none" src="film/rain.mp4"></video><div><h1>The Rain Knows</h1><p>This is a recording. The real thing works out every raindrop live, on your own graphics chip, which needs WebGPU: a current Chrome, Edge or Safari on a computer.</p></div></div>
+<script type="module" src="/src/main.ts"></script>
+</body></html>
