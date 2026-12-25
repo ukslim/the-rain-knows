@@ -33,12 +33,12 @@ function seeThrough(e: number[], x: number, y: number, gx: number, gy: number) {
   const k = eta * ci - Math.sqrt(1 - eta * eta * (1 - ci * ci)), ry = eta * dy + k * ny; const s = DEPTH / -ry;
   V[0] = x + (eta * dx + k * nx) * s; V[1] = y + (eta * dz + k * nz) * s;
 }
-export interface TargetOpts { hp?: number; gain?: number; floor?: number; ceil?: number; its?: number; eye?: [number, number, number] }
+export interface TargetOpts { hp?: number; gain?: number; floor?: number; ceil?: number; its?: number; band?: number; eye?: [number, number, number] }
 /** lum: N*N luminance 0..1. Returns M*M height coefficients plus the picture we are aiming for. */
 export function solveTarget(lum: Float32Array, o: TargetOpts = {}): { F: Float32Array; T: Float32Array; err: number } {
-  const { hp = 6.5, gain = 2.3, floor = 0.26, ceil = 3.2, its = 48, eye = [0, 3.5, 1.1] } = o;
+  const { hp = 6.5, gain = 2.3, floor = 0.26, ceil = 3.2, its = 48, band = M, eye = [0, 3.5, 1.1] } = o;
   let F = dct(lum);
-  for (let n = 0; n < M; n++) for (let m = 0; m < M; m++) { const r = Math.hypot(m, n); F[n * M + m] *= r < M ? (1 - Math.exp(-((r / hp) ** 2) / 2)) * Math.exp(-((r / (M * 0.72)) ** 4)) : 0; }
+  for (let n = 0; n < M; n++) for (let m = 0; m < M; m++) { const r = Math.hypot(m, n); F[n * M + m] *= r < band ? (1 - Math.exp(-((r / hp) ** 2) / 2)) * Math.exp(-((r / (band * 0.72)) ** 4)) : 0; }
   F[0] = 0;
   const T = new Float32Array(N * N); synth(F, C, C, T);
   const s = Float32Array.from(T, Math.abs).sort(), q = s[Math.floor(s.length * 0.97)] || 1;
@@ -77,7 +77,7 @@ export function solveTarget(lum: Float32Array, o: TargetOpts = {}): { F: Float32
     err = Math.sqrt(err / (N * N)); mr /= N * N; lastMean = mr; // light is conserved: areas must still tile the floor
     for (let i = 0; i < rhs.length; i++) rhs[i] += 1 - ti[i] / mr;
     const R = dct(rhs);
-    for (let n = 0; n < M; n++) for (let m = 0; m < M; m++) { const j = n * M + m; if (m * m + n * n >= M * M || j === 0) { H[j] = 0; continue; } H[j] += om * (-R[j] / (c * K2[j]) - H[j]); }
+    for (let n = 0; n < M; n++) for (let m = 0; m < M; m++) { const j = n * M + m; if (m * m + n * n >= band * band || j === 0) { H[j] = 0; continue; } H[j] += om * (-R[j] / (c * K2[j]) - H[j]); }
   }
   return { F: H, T, err };
 }

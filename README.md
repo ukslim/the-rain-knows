@@ -8,7 +8,7 @@ It runs live in your browser. It is also an experiment: what does Claude Opus 5.
 
 [![The words The Rain Knows beside a pool of water with the Girl with a Pearl Earring drawn in sunlight on its floor, raindrops hanging in the air around it](public/share.jpg)](https://john.hartnup.uk/the-rain-knows/)
 
-The rain needs WebGPU: a current Chrome, Edge or Safari on a computer. Anywhere else you get a recording of it. The making-of plays without WebGPU.
+The rain needs WebGPU, in a current Chrome, Edge or Safari, and looks its best on a computer. A slower device, such as a phone, gets fewer drops and coarser ripples. Without WebGPU you get a recording. The making-of plays either way.
 
 ## The experiment
 
@@ -57,6 +57,8 @@ Claude kept notes as it went: [the ideas and decisions](DECISIONS.md), [the fail
 
 There is no picture hidden in the floor and no cross-fade. The water is 7,323 wave modes, each calculated exactly, so time runs backwards as easily as forwards. Drag it back, or nudge every drop by a fiftieth of a second and watch the picture fail to appear.
 
+**On a slower device** it times the graphics chip as it loads and picks one of three levels, down to 1,800 drops and about a quarter of the wave modes. If the frame rate still drops, it eases off further. If nothing helps, it says so and offers the recording.
+
 **Where it cheats.** The drops are bigger than real rain. The horse's one second of rain was solved in advance, and its water forgets ripples sooner than real water would. The beads of the head are lit as the surface they lie on, because a real cloud of drops would be see-through. The full list is in [DECISIONS.md](DECISIONS.md).
 
 ## Things to try
@@ -97,7 +99,7 @@ You need Node `^20.19` or `>=22.12` (Vite's requirement). There are no runtime l
 
 ## What hasn't been tested
 
-It was built and measured in Chrome on an M4 Pro Mac, where it holds 60 frames a second. Safari, Firefox, Windows and real phones have not been tried. The camera has only been tested with fake footage, including a nearly dark room and nobody there.
+It was built and measured in Chrome on an M4 Pro Mac, where it holds 60 frames a second. Slower devices were imitated by making that Mac's graphics chip do 6, 12 and 25 times the work (`tools/slow.mjs`). The first version ran at 2 to 4 frames a second on a Pixel 10, which is why the lighter levels exist. Safari, Firefox and Windows have not been tried. The camera has only been tested with fake footage, including a nearly dark room and nobody there.
 
 ## Publishing
 

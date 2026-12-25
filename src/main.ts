@@ -1,11 +1,11 @@
 import './style.css';
 import { Pool } from './pool'; import { Renderer, type Shot, type V3 } from './render'; import TargetWorker from './target.worker?worker';
-import { Rain } from './audio'; import { Ui } from './ui'; import { CAP } from './phys'; import { loadFilm, loadStatue, statueGap, type Film, type Statue } from './acts'; import { clockPicture, imagePicture, textPicture, type Picture } from './pictures';
+import { Rain } from './audio'; import { Ui } from './ui'; import { CAP, LEVELS } from './phys'; import { loadFilm, loadStatue, statueGap, thin, type Film, type Statue } from './acts'; import { clockPicture, imagePicture, lettering, textPicture, type Picture } from './pictures';
 import { countMinutes } from './analytics';
 
 /** Where the viewer must stand for the picture. The planner bends light for exactly this eye. */
 const HERO: Shot = { eye: [0, 3.5, 1.1], at: [0, -0.62, 0.14], fov: 0.79 };
-const SPAN = 3.6, DROPS = 4500, AIR = 0.9;
+const SPAN = 3.6, AIR = 0.9;
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a: number, b: number, t: number) => a + (b - a) * t, ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
 const mix3 = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)], damp = (r: number, dt: number) => 1 - Math.exp(-r * dt);
 /** Speed of time as the moment nears. Most of the picture arrives in its last ten milliseconds, so that is where we linger. */
@@ -30,29 +30,30 @@ export class Piece {
   private punch = 0; private shown = -1; private quit = 0;
   private scrub = false; private scrubTo = 0; private replayDir = -1; private holdFor = 9;
   private drift = 0.6; private yaw = 0; private pitch = 0; private yawT = 0; private pitchT = 0; private mx = 0; private my = 0; private mxs = 0; private mys = 0; private lastTouch: [number, number] | null = null;
-  private scale = 1; private slow = 0; private frames = 0; private thinkRate = 170; private avg = 1 / 60;
+  private scale = 1; private slow = 0; private frames = 0; private spent = 0; private grace = 1; private over = 0; private owed = false; private thinkRate = 170; private thought = 0; private avg = 1 / 60; private asked = 0;
   readonly reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(private dev: GPUDevice, readonly pool: Pool, readonly ren: Renderer, readonly rain: Rain, readonly ui: Ui) {
-    this.worker.onmessage = e => { this.jobs.get(e.data.id)?.(e.data.F); this.jobs.delete(e.data.id); }; pool.budget = 420;
+    this.worker.onmessage = e => { this.jobs.get(e.data.id)?.(e.data.F); this.jobs.delete(e.data.id); }; 
     this.fall(1.4, 260); const e = dev.createCommandEncoder(); for (let i = 1; i <= 10; i++) pool.advance(e, i * .12); dev.queue.submit([e.finish()]); this.s = 1.2; // it was already raining when you arrived
   }
-  private solve(p: Picture) { return new Promise<Float32Array>(r => { const id = ++this.jid, lum = p.lum.slice(); this.jobs.set(id, r); this.worker.postMessage({ id, lum, opts: { eye: HERO.eye, ...p.opts } }, [lum.buffer]); }); }
+  private solve(p: Picture) { return new Promise<Float32Array>(r => { const id = ++this.jid, lum = p.lum.slice(); this.jobs.set(id, r); this.worker.postMessage({ id, lum, opts: { eye: HERO.eye, band: this.pool.level.band, ...p.opts } }, [lum.buffer]); }); }
   /** Ask the rain for something. Whatever it was planning is called off, except drops already in the air. */
   request(p: Picture[]) {
     this.queue = p.slice(); this.solved = null; if (this.phase === 'hold') this.release(); else if (this.phase === 'film') this.ending = true; else if (this.phase === 'hang') this.letFall();
     else if (this.phase === 'storm' && this.T - this.s > 1.4) { const e = this.dev.createCommandEncoder(); this.pool.cancel(e, AIR); this.dev.queue.submit([e.finish()]); this.wide = true; this.horizon = this.s + AIR; this.pool.plan = null; this.phase = 'drizzle'; this.since = 1; }
   }
   private async prepare() {
-    if (this.solving || this.solved) return; this.solving = true; const asked = this.queue[0], p = asked ?? await PROGRAMME[this.prog % PROGRAMME.length](), load = async () => { if (p.act === 'film') { this.reel = await (this.film ??= loadFilm('data/horse.bin')); return new Float32Array(0); } if (p.act === 'statue') this.nextStatue = await (this.statues ??= loadStatue('data/lincoln.bin')); return this.solve(p); }; let F: Float32Array;
+    if (this.solving || this.solved) return; this.solving = true; const asked = this.queue[0], p = asked ?? await PROGRAMME[this.prog % PROGRAMME.length](), load = async () => { if (p.act === 'film') { this.reel = await (this.film ??= loadFilm('data/horse.bin')); return new Float32Array(0); } if (p.act === 'statue') this.nextStatue = thin(await (this.statues ??= loadStatue('data/lincoln.bin')), Math.sqrt(this.pool.level.drops / LEVELS[0].drops)); return this.solve(p); }; let F: Float32Array;
     try { F = await load(); } catch (e) { console.warn(e); this.film = this.statues = null; this.solving = false; if (asked) this.queue.shift(); else this.prog++; return; } this.solving = false;
     if (this.queue[0] !== asked) return; // someone asked for something else meanwhile
     if (asked) this.queue.shift(); else this.prog++; this.solved = { F, p };
   }
   private nextStatue: Statue | null = null;
   private begin() {
+    if (this.owed) this.lighten(); const { lead, drops } = this.pool.level; this.pool.budget = clamp(this.thinkRate * 2.5, 100, 420); if (lead && this.solved!.p.act !== 'film') this.fall(this.s + 1.2 + lead, 210); // a slow planner gets a head start
     const { F, p } = this.solved!; this.solved = null; this.current = p; this.statue = null; if (p.act === 'film') return this.roll(); if (p.act === 'statue') this.statue = this.nextStatue; const st = this.statue; this.gap = st ? statueGap(st) : 0; const start = Math.max(this.s + AIR, this.horizon), T = start + SPAN, lo = this.pool.head; this.pending = this.pending.filter(t => t > this.s);
-    this.pool.conspire(F, start, T, st ? st.n + 2400 : DROPS, st); if (this.wide) this.pool.widen(); else if (this.pending.length) this.pool.includeFrom((lo - this.pending.length + CAP) % CAP);
+    this.asked = st ? st.n + Math.round(2400 * drops / LEVELS[0].drops) : drops; this.pool.conspire(F, start, T, this.asked, st); if (this.wide) this.pool.widen(); else if (this.pending.length) this.pool.includeFrom((lo - this.pending.length + CAP) % CAP);
     Object.assign(this, { T, phase: 'storm', since: 0, horizon: T + 0.01, touches: 0, lateTouch: false, nudged: false, pending: [], err: 1, wide: false }); if (st) this.horizon = T - this.gap + .92; this.fall(T + 1.6, 520); this.ui.storm(this.count);
   }
   private fall(until: number, perSec: number) {
@@ -60,7 +61,7 @@ export class Piece {
       this.pool.addDrop(.01 + .98 * Math.random(), .01 + .98 * Math.random(), this.horizon, 0.014 + 0.016 * Math.random() ** 2, 0.25 + 1.1 * Math.random() ** 2); this.pending.push(this.horizon); }
   }
   /** Start the projector. */
-  private roll() { this.t0 = Math.max(this.s + AIR, this.horizon); this.pool.plan = null; Object.assign(this, { phase: 'film', since: 0, poured: 0, beat: -1, beatAt: 0, ending: false, touchedFilm: 0, pending: [], wide: false, touches: 0, T: this.t0 + this.reel!.P }); this.ui.storm(this.count); }
+  private roll() { if (this.owed) this.lighten(); this.t0 = Math.max(this.s + AIR, this.horizon); this.pool.plan = null; Object.assign(this, { phase: 'film', since: 0, poured: 0, beat: -1, beatAt: 0, ending: false, touchedFilm: 0, pending: [], wide: false, touches: 0, T: this.t0 + this.reel!.P }); this.ui.storm(this.count); }
   /** Someone wants the floor: finish whatever is on it. */
   clear() { if (this.phase === 'film') this.ending = true; this.letFall(); this.release(); }
   letFall() { if (this.phase === 'hang') { this.ui.hush(); this.phase = 'fall'; this.since = 0; } }
@@ -127,7 +128,7 @@ export class Piece {
     }
     for (let k = Math.max(1, Math.ceil(Math.abs(to - this.s) / 0.2)), a = this.s, i = 1; i <= k; i++) this.pool.advance(enc, a + (to - a) * i / k);
     this.s = to; this.rate += (rate - this.rate) * damp(18, dt);
-    if (this.phase === 'storm' || this.phase === 'hang' || (this.phase === 'fall' && this.T - this.s > .1)) { this.pool.think(enc, clamp(Math.round(this.thinkRate * dt * (this.phase !== 'storm' ? 1 : this.statue ? .6 : this.since < 1 ? 1.4 : 1)), 1, 10), AIR - 0.02, this.bump); this.bump = 0; void this.pool.peek(); this.err += (this.pool.err - this.err) * damp(8, dt); }
+    if (this.phase === 'storm' || this.phase === 'hang' || (this.phase === 'fall' && this.T - this.s > .1)) { this.thought = Math.min(10, this.thought + this.thinkRate * Math.min(dt, .034) * (this.phase !== 'storm' ? 1 : this.statue ? .6 : this.since < 1 ? 1.4 : 1)); const its = Math.floor(this.thought); this.thought -= its; if (its) { this.pool.think(enc, its, AIR - 0.02, this.bump); this.bump = 0; } void this.pool.peek(); this.err += (this.pool.err - this.err) * damp(8, dt); }
     const left = this.T - this.s, p = this.phase; this.storm += ((p === 'storm' ? clamp(this.since / 2.2) : p === 'hold' || p === 'replay' || p === 'film' ? 1 : 0) - this.storm) * damp(1.6, dt);
     const S = this.T - this.gap, coming = p === 'storm' || p === 'fall' || (p === 'replay' && this.replayDir > 0), eta = p === 'storm' ? this.statue ? arrival(S - this.s, settle) : arrival(left, approach) : p === 'fall' ? arrival(left, (l, t) => Math.min(.02 + .09 * (this.since + t), .17, approach(l))) : arrival(left, l => Math.min(1.6, 1.6 * approach(l)));
     this.rain.set({ rate: this.rate, density: lerp(170, 1000, this.storm), eta: coming ? eta : 1e3, cycle: this.count, skew: this.nudged ? 1 : p === 'hold' && this.err > .6 ? .8 : 0, mode: coming ? 'toward' : p === 'drizzle' ? 'rain' : p === 'replay' ? 'release' : p as 'film' | 'hang' | 'hold' | 'release' });
@@ -138,14 +139,28 @@ export class Piece {
   }
   private arrive() {
     this.phase = 'hold'; this.since = 0; this.scrub = false; this.scrubTo = this.T; this.holdFor = this.count === 0 ? 11 : 8.5; const broken = this.err > 0.6; if (broken && this.current && !this.queue.length) this.queue.unshift(this.current);
-    this.ui.arrived({ n: this.count, broken, touched: this.touches > 2, late: this.lateTouch, caption: this.current?.caption, drops: this.statue ? this.statue.n + 2400 : DROPS }); this.ui.scrubber(this.count > 0, false);
+    this.ui.arrived({ n: this.count, broken, touched: this.touches > 2, late: this.lateTouch, caption: this.current?.caption, drops: this.asked }); this.ui.scrubber(this.count > 0, false);
   }
-  /** Hold the frame rate: think less first, then draw fewer pixels. */
+  /** Start at a level this GPU can manage, given the milliseconds it needs for one full-size round of planning. */
+  suit(ms: number) { this.set(ms < 8 ? 0 : ms < 22 ? 1 : 2); this.thinkRate = clamp((ms < 8 ? 500 : 300) / (ms * this.pool.load), this.leastThought, 170); if (ms > 22) this.scale = .65; this.fit(); }
+  private get leastThought() { return this.pool.level === LEVELS[0] ? 90 : 40; }
+  private set(i: number) { this.pool.setLevel(LEVELS[i]); lettering.coarse = i > 0; this.grace = 1; }
+  private lighten() { this.owed = false; const i = LEVELS.indexOf(this.pool.level); if (i + 1 < LEVELS.length) this.set(i + 1); }
+  /** Hold the frame rate: think less, draw fewer pixels, then do coarser sums. If even that is hopeless, say so. */
   private tune(dt: number) {
-    if (dt > .25) return; this.avg += (dt - this.avg) * .05; if (dt > 0.0215) this.slow++; if (++this.frames < 45) return; const bad = this.slow / this.frames; this.slow = this.frames = 0;
-    if (bad > .3) { if (this.thinkRate > 90) this.thinkRate *= .8; else this.scale = Math.max(.45, this.scale * .87); } else if (bad < .03) { if (this.scale < 1) this.scale = Math.min(1, this.scale * 1.04); else this.thinkRate = Math.min(170, this.thinkRate * 1.1); } this.fit();
+    if (dt > 2 || document.hidden) { this.slow = this.frames = this.spent = 0; this.grace = 1; return; } // the page was asleep
+    this.avg += (dt - this.avg) * (1 - Math.exp(-dt * 3)); const light = this.pool.level !== LEVELS[0]; this.spent += dt; if (dt > (!light ? .0215 : this.scale > .6 ? .030 : .040)) this.slow++;
+    if (++this.frames < 45 && this.spent < 1.2) return; const bad = this.slow / this.frames, mean = this.spent / this.frames, much = mean > .06; this.slow = this.frames = this.spent = 0; const thinking = this.phase === 'storm' || this.phase === 'hang' || this.phase === 'fall';
+    if (this.grace > 0) { this.grace--; return; } // shaders were still being built
+    if (bad > .3) {
+      const least = this.leastThought, bottom = this.pool.level === LEVELS[LEVELS.length - 1], still = this.phase === 'hold' || this.phase === 'replay' || (this.phase === 'film' && this.beat >= 0 && this.beat < SPIN.length); let eased = false;
+      if (thinking && this.thinkRate > least) { this.thinkRate = Math.max(least, this.thinkRate * (much ? .5 : .8)); eased = true; }
+      if ((!eased || much) && this.scale > (bottom ? .45 : .7)) { this.scale = Math.max(bottom ? .45 : .7, this.scale * (much ? .7 : .87)); eased = true; }
+      if ((!eased || much) && !bottom) { if (still) this.owed = true; else this.lighten(); eased = true; } // not while a picture is up: it would blur before your eyes
+      this.over = mean > .15 && bottom || !eased && mean > .05 ? this.over + 1 : 0; if (this.over === 2) this.ui.struggling();
+    } else { this.over = 0; if (bad < .03 && (!light || mean < .02)) { if (this.scale < 1) this.scale = Math.min(1, this.scale * 1.04); else if (thinking) this.thinkRate = Math.min(170, this.thinkRate * 1.1); } } this.fit();
   }
-  get stats() { return { fps: 1 / this.avg, scale: this.scale, think: this.thinkRate, w: this.ren.w, h: this.ren.h, err: this.err, phase: this.phase, s: this.s, T: this.T }; }
+  get stats() { return { fps: 1 / this.avg, scale: this.scale, think: this.thinkRate, w: this.ren.w, h: this.ren.h, err: this.err, level: LEVELS.indexOf(this.pool.level), phase: this.phase, s: this.s, T: this.T }; }
   fit() { const d = Math.min(devicePixelRatio, 2) * this.scale, cap = Math.min(1, Math.sqrt(4.2e6 / (innerWidth * innerHeight * d * d))); this.ren.resize(Math.round(innerWidth * d * cap), Math.round(innerHeight * d * cap)); }
 }
 
@@ -154,8 +169,8 @@ async function boot() {
   const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null); if (!ad || ad.limits.maxStorageBuffersPerShaderStage < 8) return fail('no suitable GPU');
   const dev = await ad.requestDevice().catch(() => null); if (!dev) return fail('no device');
   dev.onuncapturederror = e => console.error('GPU', e.error.message);
-  const pool = new Pool(dev), ren = new Renderer(dev, document.querySelector<HTMLCanvasElement>('#c')!, pool), piece = new Piece(dev, pool, ren, new Rain(), ui); ui.bind(piece); piece.fit(); addEventListener('resize', () => piece.fit());
+  const pool = new Pool(dev), ms = await pool.gauge(), ren = new Renderer(dev, document.querySelector<HTMLCanvasElement>('#c')!, pool), piece = new Piece(dev, pool, ren, new Rain(), ui); piece.suit(ms); ui.bind(piece); addEventListener('resize', () => piece.fit());
   void dev.lost.then(i => { piece.paused = true; if (i.reason !== 'destroyed') fail('device lost: ' + i.message); });
-  let last = performance.now(); const loop = (t: number) => { const dt = (t - last) / 1000; last = t; if (!piece.paused) piece.frame(Math.max(0.001, dt)); requestAnimationFrame(loop); }; requestAnimationFrame(loop); Object.assign(window, { piece, acts: { FILM, statuePicture } });
+  let last = performance.now(); const loop = (t: number) => { const dt = (t - last) / 1000; last = t; if (!piece.paused) piece.frame(Math.max(0.001, dt)); requestAnimationFrame(loop); }; requestAnimationFrame(loop); Object.assign(window, { piece, gauged: ms, acts: { FILM, statuePicture } });
 }
 void boot();

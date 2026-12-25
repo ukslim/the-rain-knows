@@ -25,11 +25,13 @@ function equalise(l: Float32Array, G = 6, clip = 2.1) {
     const e = (maps[j * G + i][b] * (1 - f) + maps[j * G + i + 1][b] * f) * (1 - g) + (maps[(j + 1) * G + i][b] * (1 - f) + maps[(j + 1) * G + i + 1][b] * f) * g; l[y * N + x] = src[y * N + x] * .42 + e * .58;
   }
 }
-const FACE = (px: number) => `900 ${px}px "Avenir Next", Futura, "Segoe UI", "Helvetica Neue", Arial, sans-serif`;
+/** Coarse water cannot draw the small gaps in heavy letters. Then: capitals, thinner, spaced out and as tall as will fit. */
+export const lettering = { coarse: false };
+const FACE = (px: number) => `${lettering.coarse ? 700 : 900} ${px}px "Avenir Next", Futura, "Segoe UI", "Helvetica Neue", Arial, sans-serif`;
 export function textPicture(text: string, caption?: string): Picture {
-  const c = canvas(), lines = text.split('\n'); c.fillStyle = '#000'; c.fillRect(0, 0, N, N); c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = FACE(100);
-  const w = Math.max(...lines.map(l => c.measureText(l).width), 1), size = Math.min(N * .84 / w, N * .84 / (lines.length * 88), 1.05) * 100, lh = size * .92, y0 = N / 2 - (lines.length - 1) * lh / 2 + size * .355;
-  c.font = FACE(size); lines.forEach((l, i) => c.fillText(l, N / 2, y0 + i * lh)); return { lum: grab(c), caption, opts: { hp: 5, gain: 2.1, floor: .34 } };
+  const c = canvas(), tall = lettering.coarse, lines = (tall ? text.toLocaleUpperCase() : text).split('\n'); c.fillStyle = '#000'; c.fillRect(0, 0, N, N); c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = FACE(100); if (tall) c.letterSpacing = '7px';
+  const w = Math.max(...lines.map(l => c.measureText(l).width), 1), size = Math.min(N * .84 / w, N * .84 / (lines.length * 88), 1.05) * 100, lh = size * .92, up = tall ? Math.min(1.9, Math.max(1, N * .86 / (lines.length * lh))) : 1, y0 = N / 2 - (lines.length - 1) * lh / 2 + size * .355;
+  c.font = FACE(size); if (tall) { c.letterSpacing = `${size * .07}px`; c.translate(0, N / 2 * (1 - up)); c.scale(1, up); } lines.forEach((l, i) => c.fillText(l, N / 2, y0 + i * lh)); return { lum: grab(c), caption, opts: { hp: 5, gain: 2.1, floor: .34 } };
 }
 export function clockPicture(): Picture { const t = new Date(Date.now() + 9000), z = (x: number) => String(x).padStart(2, '0'); return textPicture(`${z(t.getHours())}\n${z(t.getMinutes())}`, 'It can say anything. Just now, it told you the time.'); }
 /** Break a sentence into a few pictures of at most three short lines each. */

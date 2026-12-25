@@ -23,7 +23,7 @@ fn proj(w:vec3f)->vec3f{ let d=w-cam.eye; let z=dot(d,cam.fwd); return vec3f(dot
   alpha=vis*(rs*rs)/(R*R);
   let sa=pa.xy*vec2f(cam.aspect,1.); let sb=pb.xy*vec2f(cam.aspect,1.); let ax=sb-sa; let len=length(ax); let u=select(vec2f(0.,1.),ax/max(len,1e-6),len>1e-5); let n=vec2f(-u.y,u.x);
   alpha*=mix(1.,R*2./(R*2.+len),.62);
-  let c=array<vec2f,6>(vec2f(-1.,-1.),vec2f(1.,-1.),vec2f(-1.,1.),vec2f(-1.,1.),vec2f(1.,-1.),vec2f(1.,1.))[vi];
+  let c=array<vec2f,4>(vec2f(-1.,-1.),vec2f(1.,-1.),vec2f(-1.,1.),vec2f(1.,1.))[vi];
   let q=select(sa,sb,c.y>0.)+n*c.x*R+u*c.y*R; v.p=vec4f(q/vec2f(cam.aspect,1.),.5,1.);
   v.uv=vec2f(c.x,select(c.y,c.y+len/R,c.y>0.)); v.c=a; v.k=vec4f(r,alpha,len/R,coc/R); v.w=vec3f(u,lit); return v;
 }

@@ -18,6 +18,7 @@
 <p id="say" role="status" aria-live="polite"></p>
 <div id="mirror" hidden><video playsinline muted></video><i></i></div>
 <div id="time" hidden><input type="range" min="0" max="1" step="0.0005" value="0.8" aria-label="Turn back time"><div><span>drag to turn back time</span><button id="nudge" type="button">nudge every drop</button></div></div>
+<div id="weak" role="status" hidden><p>This device can’t quite keep up. The rain is worked out live, and that takes a strong graphics chip. It looks its best on a computer.</p><button type="button" id="watch">Watch a recording</button><button type="button" id="carry">Carry on anyway</button></div>
 <div id="sure" aria-hidden="true"><span>how sure the rain is</span><i><b></b></i></div>
 <nav id="bar" style="opacity:0">
   <button type="button" data-do="write">Write</button><button type="button" data-do="draw">Draw</button><button type="button" data-do="face">Your face</button><button type="button" id="share" hidden>Copy link</button>
@@ -30,7 +31,7 @@
 <button id="how" type="button" aria-expanded="false" aria-controls="why">How?</button>
 <section id="why" hidden><h2>It is all just rain</h2>
 <p>You choose a picture. The page works out the exact shape a pool of water would need for its ripples to focus sunlight into that picture on the floor.</p>
-<p>Then it works backwards: when, where and how hard must 4,500 raindrops land, so that their ripples cross, bounce off the walls and add up to that shape for a hundredth of a second?</p>
+<p>Then it works backwards: when, where and how hard must 4,500 raindrops land (fewer on a slower device), so that their ripples cross, bounce off the walls and add up to that shape for a hundredth of a second?</p>
 <p>It keeps solving while the rain falls. Touch the water and the drops still on their way are re-aimed to cancel your ripples. Only the last second is beyond its reach.</p>
 <p>The light is traced through the real surface, colour by colour. The picture is solved for where you are standing, through the same moving water, so walk around it (drag the dark floor) and it bends.</p>
 <p>The head is 4,851 drops laid on a scan of Abraham Lincoln's own life mask. Each may stray three millimetres and no more, yet the ripples they make when they land, together with the rain just before them, paint his portrait. Leave out either half and his face shatters.</p>

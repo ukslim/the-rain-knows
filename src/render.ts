@@ -15,9 +15,9 @@ export class Renderer {
     this.uni = dev.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.pu = dev.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.samp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
     const vm = dev.createShaderModule({ label: 'view', code: scene + view }), dm = dev.createShaderModule({ label: 'drops', code: scene + dropsSrc }), pm = dev.createShaderModule({ label: 'post', code: post });
-    const one = (m: GPUShaderModule, e: string, format: GPUTextureFormat, blend?: GPUBlendState) => dev.createRenderPipeline({ layout: 'auto', vertex: { module: m }, fragment: { module: m, entryPoint: e, targets: [{ format, blend }] } });
+    const one = (m: GPUShaderModule, e: string, format: GPUTextureFormat, blend?: GPUBlendState, topology: GPUPrimitiveTopology = 'triangle-list') => dev.createRenderPipeline({ layout: 'auto', vertex: { module: m }, fragment: { module: m, entryPoint: e, targets: [{ format, blend }] }, primitive: { topology } });
     const over: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };
-    this.viewP = one(vm, 'fs', 'rgba16float'); this.dropP = one(dm, 'fs', 'rgba16float', over);
+    this.viewP = one(vm, 'fs', 'rgba16float'); this.dropP = one(dm, 'fs', 'rgba16float', over, 'triangle-strip');
     this.downP = one(pm, 'down', 'rgba16float'); this.aaP = one(pm, 'smoothed', 'rgba16float'); this.upP = one(pm, 'up', 'rgba16float', { color: { srcFactor: 'constant', dstFactor: 'one-minus-constant' }, alpha: { srcFactor: 'one', dstFactor: 'zero' } }); this.finP = one(pm, 'fin', this.fmt);
   }
   resize(w: number, h: number) {
@@ -47,7 +47,7 @@ export class Renderer {
     this.dev.queue.writeBuffer(this.uni, 0, new Float32Array([...shot.eye, fov, ...r, aspect, ...u, k.time, ...f, k.rate, this.w, this.h, k.s, k.focus, k.glow, k.storm, k.dim, k.punch]));
     this.dev.queue.writeBuffer(this.pu, 0, new Float32Array([k.exposure, k.bloom, k.vignette, k.time % 10, k.fade, 0, this.w, this.h]));
     const pass = (t: GPUTextureView, p: GPURenderPipeline, bg: GPUBindGroup, load = false, bc?: number) => { const r = enc.beginRenderPass({ colorAttachments: [{ view: t, loadOp: load ? 'load' : 'clear', storeOp: 'store' }] }); r.setPipeline(p); r.setBindGroup(0, bg); if (bc) r.setBlendConstant([bc, bc, bc, bc]); r.draw(3); return r; };
-    pass(this.raw.createView(), this.viewP, this.viewBG).end(); const m = pass(this.hdr.createView(), this.aaP, this.aaBG); m.setPipeline(this.dropP); m.setBindGroup(0, this.dropBG); m.draw(6, CAP * 7); m.end();
+    pass(this.raw.createView(), this.viewP, this.viewBG).end(); const m = pass(this.hdr.createView(), this.aaP, this.aaBG); m.setPipeline(this.dropP); m.setBindGroup(0, this.dropBG); const n = this.pool.inUse(), from = this.pool.head - n; if (from < 0) { m.draw(4, -from * 7, 0, (from + CAP) * 7); m.draw(4, this.pool.head * 7); } else m.draw(4, n * 7, 0, from * 7); m.end();
     this.mips.forEach((t, i) => pass(t.createView(), this.downP, this.downBG[i]).end());
     for (let i = this.mips.length - 2; i >= 0; i--) pass(this.mips[i].createView(), this.upP, this.upBG[i], true, 0.55).end();
     pass(this.ctx.getCurrentTexture().createView(), this.finP, this.finBG).end();

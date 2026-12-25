@@ -97,3 +97,14 @@ Real camera (mock footage only), Safari/Firefox/Windows/phones, and the sound by
 - **Unused pictures removed**, from the history as well: a hare, the Mona Lisa and a photograph of the Moon, whose licence I couldn't establish.
 - **The Lincoln scan is CC0**, according to the Smithsonian's own open-access API (record NPG.71.26, both the images and the 3D model). That settles the doubt raised by the file's metadata.
 - Icons and share cards are drawn by tools/siteart.mjs from frames of the piece.
+
+## 10. Slower devices (2026-12-25, after the user's Pixel 10 ran it at 2 to 4 fps)
+- **Cause.** The frame-rate governor ignored any frame longer than 250 ms, taking it for a sleeping tab, so the slowest devices got no help at all. Slow frames
+  also got more planning, not less. The horse ran well because it is solved in advance.
+- **Dial back first, tell the user second.** Three levels (LEVELS in src/phys.ts): 4,500 drops and 96 waves across; 2,800 and 64; 1,800 and 48. A round of planning costs
+  drops x waves, so the lightest is about a tenth of the work. Waves are independent, so the short ones can stop at any moment without upsetting the rest.
+- The level is chosen by timing the planner at load, not by guessing from the device's name. It only ever goes down, and not while a picture is up.
+- If it is still under 20 fps with everything turned down, a notice says so and offers the recording. Carrying on is allowed.
+- Drawing skipped nothing before: 16,384 drop slots every frame, most of them long gone. Now only drops still in the air or splashing are drawn, at every level.
+- Coarse water filled in heavy letters ("marry me" read as "mimy mo"), so lighter levels set words in tall, thinner capitals.
+- **Not measured on a real phone.** tools/slow.mjs imitates one by burning GPU time on this Mac. At 12 times slower, roughly where the old version would give 2 to 4 fps: 33 to 60 fps.

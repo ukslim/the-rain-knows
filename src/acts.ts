@@ -16,5 +16,10 @@ export async function loadStatue(u: string): Promise<Statue> {
     o.seed[i] = (Math.round((a * .5 + .5) * 4095) * 4096 + Math.round((b * .5 + .5) * 4095)) / 16777216; o.tone[i] = Math.max(0, i8[i * 10 + 9] / 127); // the surface normal travels in the drop's spare number
   } return o;
 }
+/** The same sculpture with only `keep` of its drops, picked evenly from all over it. */
+export function thin(s: Statue, keep: number): Statue {
+  if (keep >= 1) return s; const at: number[] = []; for (let i = 0; i < s.n; i++) if ((i * .6180339887) % 1 < keep) at.push(i); const f = (a: Float32Array) => Float32Array.from(at, i => a[i]);
+  return { n: at.length, top: s.top, x: f(s.x), y: f(s.y), h: f(s.h), seed: f(s.seed), tone: f(s.tone) };
+}
 /** Seconds between the statue hanging complete in the air and the picture it falls into. */
 export const statueGap = (s: Statue) => s.top / FALL + .05;

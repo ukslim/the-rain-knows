@@ -24,7 +24,12 @@ export class Ui {
   certainty(v: number | null) { this.sure.classList.toggle('on', v !== null && this.known && !this.mode); if (v !== null) (this.sure.querySelector('b') as HTMLElement).style.transform = `scaleX(${v.toFixed(3)})`; }
   scrubber(on: boolean, nudged = false) { this.time.hidden = !on || !!this.mode; document.body.classList.toggle('timing', on && !this.mode); $('#nudge').textContent = nudged ? 'put them back' : 'nudge every drop'; }
   scrubPos(u: number) { if (!this.scrubbing) this.range.value = String(u); }
-  fallback() { countOnce('no-webgpu', 'no WebGPU, saw the recording'); const f = $('#fallback'); f.hidden = false; void f.querySelector('video')!.play().catch(() => 0); for (const s of ['#bar', '#again', '#how', '#made', '#snd', '#sure', '#time', '#say']) $(s).hidden = true; }
+  /** Everything has been turned down and it still isn't enough. */
+  struggling() {
+    countOnce('too-slow', 'device could not keep up'); const w = $('#weak'); w.hidden = false; $('#carry').onclick = () => { w.hidden = true; };
+    $('#watch').onclick = () => { w.hidden = true; this.p.paused = true; void this.p.rain.ctx?.suspend(); this.leave(); $('#fallback p').innerHTML = 'This is a recording. The real thing is worked out live, many times a second, and needs a stronger graphics chip than this one. <a href="making.html">The film about how it was made</a> will play here, or you can <a href="">go back to the live rain</a>.'; this.fallback(false); };
+  }
+  fallback(missing = true) { if (missing) countOnce('no-webgpu', 'no WebGPU, saw the recording'); const f = $('#fallback'); f.hidden = false; void f.querySelector('video')!.play().catch(() => 0); for (const s of ['#bar', '#again', '#how', '#made', '#snd', '#sure', '#time', '#say']) $(s).hidden = true; }
 
   bind(p: Piece) {
     this.p = p; const c = $<HTMLCanvasElement>('#c'), nd = (e: PointerEvent): [number, number] => [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2]; let act: null | 'touch' | 'look' | 'draw' = null, lx = 0, ly = 0;

@@ -1,6 +1,7 @@
 import { launch } from './chrome.mjs';
 const { browser, page } = await launch(1440, 810, { dpr: 1, args: process.env.FAKE ? [`--use-file-for-fake-video-capture=${process.env.FAKE}`] : [] }); await page.goto(process.env.URL ?? 'http://localhost:5199/');
-await page.waitForFunction(() => window.piece); await page.evaluate(() => { piece.prog = 3; }); const S = n => page.screenshot({ path: `shots/tmp/${n}.png` }), st = () => page.evaluate(() => ({ ...piece.stats, n: piece.count, say: document.querySelector('#say').textContent })), sleep = s => new Promise(r => setTimeout(r, s * 1000));
+await page.waitForFunction(() => window.piece); await page.evaluate(ms => { piece.prog = 3; if (ms) piece.suit(ms); }, +process.env.MS || 0); // MS=30: behave as on a slow GPU
+ const S = n => page.screenshot({ path: `shots/tmp/${n}.png` }), st = () => page.evaluate(() => ({ ...piece.stats, n: piece.count, say: document.querySelector('#say').textContent })), sleep = s => new Promise(r => setTimeout(r, s * 1000));
 const until = (f, t = 60000) => page.waitForFunction(f, { timeout: t, polling: 30 }); const log = async l => { const s = await st(); console.log(l, s.phase, 'n', s.n, 'err', s.err.toFixed(3), 'left', (s.T - s.s).toFixed(3), '|', s.say); };
 const tests = {
   async touch() { await until(() => piece.phase === 'storm' && piece.T - piece.s < 2.6); for (let i = 0; i < 4; i++) { await page.mouse.click(700 + 60 * i, 560); } await sleep(.12); await S('touch0'); await log('touched'); await sleep(.4); await log('+.4'); await sleep(.6); await log('+1'); await until(() => piece.phase === 'hold'); await sleep(.4); await S('touch1'); await log('hold'); await sleep(2.6); await log('later'); await page.evaluate(() => piece.release()); },
