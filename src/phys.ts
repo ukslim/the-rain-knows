@@ -3,7 +3,7 @@ export const L = 2.4;          // pool width
 export const DEPTH = 1.2;      // pool depth
 export const REFR = DEPTH * 0.25; // small-angle refraction lever: displacement = REFR * slope
 export const M = 96;           // cosine modes per axis (quarter-disc truncated)
-export const CAP = 8192;       // drop ring capacity
+export const CAP = 16384;       // drop ring capacity
 export const FALL = 6.2;       // drop fall speed, m/s
 const G = 9.81, SIGMA = 7.3e-5;
 

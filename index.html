@@ -17,13 +17,16 @@
 </nav>
 <form id="write" hidden><input type="text" maxlength="60" autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="tell the rain what to say" aria-label="Tell the rain what to say"><button type="submit">Let it rain</button></form>
 <div id="act" hidden><button type="button" id="cancel">Cancel</button><button type="button" id="go">Let it rain</button></div>
+<nav id="again" aria-label="See again"><button type="button" data-act="film" hidden>The horse</button><button type="button" data-act="statue" hidden>The head</button></nav>
 <button id="snd" type="button" aria-pressed="false">Sound: off</button>
 <button id="how" type="button" aria-expanded="false" aria-controls="why">How?</button>
-<section id="why" hidden><h2>None of this is a recording</h2>
+<section id="why" hidden><h2>It is all just rain</h2>
 <p>You choose a picture. The page works out the exact shape a pool of water would need for its ripples to focus sunlight into that picture on the floor.</p>
 <p>Then it works backwards: when, where and how hard must 4,500 raindrops land, so that their ripples cross, bounce off the walls and add up to that shape for a hundredth of a second?</p>
 <p>It keeps solving while the rain falls. Touch the water and the drops still on their way are re-aimed to cancel your ripples. Only the last second is beyond its reach.</p>
 <p>The light is traced through the real surface, colour by colour. The picture is solved for where you are standing, through the same moving water, so walk around it (drag the dark floor) and it bends.</p>
+<p>The head is 4,851 drops laid on a scan of Abraham Lincoln's own life mask. Each may stray three millimetres and no more, yet the ripples they make when they land, together with the rain just before them, paint his portrait. Leave out either half and there is no picture.</p>
+<p>The horse is the hardest. One second of rain, repeating, has to form eleven different pictures a twelfth of a second apart, while every ripple still carries traces of the picture before. That second was worked out beforehand; the water, the light and whatever you do to them are live. At full speed you see the pool as a cinema would show it, only at the instants it is a picture.</p>
 <p class="n">7,323 wave modes, evolved exactly, so time runs backwards as easily as forwards. Real gravity and surface-tension dispersion. About 170 rounds of gradient descent a second in WebGPU, beside the ray tracer. Every sound is synthesised. Your camera picture never leaves this page.</p></section>
 <div id="fallback" hidden><video muted loop playsinline preload="none" src="film/rain.mp4"></video><div><h1>The Rain Knows</h1><p>This is a recording. The real thing works out every raindrop live, on your own graphics chip, which needs WebGPU: a current Chrome, Edge or Safari on a computer.</p></div></div>
 <script type="module" src="/src/main.ts"></script>

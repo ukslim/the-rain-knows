@@ -51,3 +51,15 @@ What each must prove:
 - Camera is only opened by the "Your face" button. No microphone: the idea does not need it.
 ## 5. Not tested on real devices
 Real camera (mock footage only), Safari/Firefox/Windows/phones, and the sound by ear (spectra and levels only).
+
+## 6. Second push: a film and a sculpture (John: "make this more jaw-dropping", 2026-12-25)
+- Chosen because both deepen the one idea (rain with foresight) instead of adding another. Both could have been impossible, so both were
+  prototyped first (proto/d).
+- **Film.** One looping second of rain forms Muybridge's 11 frames. Solved offline (minutes of GPU time) and shipped as a small file; the water,
+  light and touches are live. Honest simplifications: during the film the water is given extra damping (6/s) so it forgets old
+  frames sooner, and at full speed a "shutter" shows the water only at the 12 instants a second when it is a picture.
+- **Sculpture.** Drops hanging in the air are a stipple of Lincoln's life mask. Height is landing time, so the shape fixes when each lands. Each may
+  stray 3 mm. Solved live, like the still pictures. Shading is a cheat: each bead is lit as the surface it lies on would be, and
+  beads on the far side are dimmed. A real cloud of drops would be see-through.
+- Order: Pearl, horse, head, then the rest. The strongest three come first.
+- Rejected: a 3D galloping horse in the air (no free animated model I trusted), a viewer's own head in 3D (needs a face-depth library).

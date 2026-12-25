@@ -1,8 +1,8 @@
 struct Drop { x:f32, y:f32, t:f32, q:f32, r:f32, amul:f32, seed:f32, kind:f32 };  // kind 0 empty, 1 planned, 2 free
 struct Mode { m:u32, n:u32, w:f32, gam:f32, g:f32, k2:f32, W2:f32, pad:f32 };
-struct U { s0:f32, s1:f32, T:f32, lead:f32, lo:u32, count:u32, nm:u32, dir:f32, budget:f32, bump:f32, lam:f32, pairs:u32 };
-struct Ctl { iter:f32, f:f32, err:f32, loss:f32, hits:atomic<u32>, freeN:atomic<u32>, bump:f32, p1:u32, list:array<u32,1024> };
-const MM:u32 = 96u; const CAP:u32 = 8192u; const PI = 3.14159265359; const REFR = 0.3;
+struct U { s0:f32, s1:f32, T:f32, lead:f32, lo:u32, count:u32, nm:u32, dir:f32, budget:f32, bump:f32, lam:f32, pairs:u32, drag:f32, gap:f32, p1:f32, p2:f32 };
+struct Ctl { iter:f32, f:f32, err:f32, loss:f32, hits:atomic<u32>, freeN:atomic<u32>, bump:f32, p1:u32, list:array<u32,4096> };
+const MM:u32 = 96u; const CAP:u32 = 16384u; const PI = 3.14159265359; const REFR = 0.3;
 @group(0) @binding(0) var<uniform> u:U;
 @group(0) @binding(1) var<storage,read> modes:array<Mode>;
 @group(0) @binding(2) var<storage,read_write> drops:array<Drop>;
@@ -10,7 +10,7 @@ const MM:u32 = 96u; const CAP:u32 = 8192u; const PI = 3.14159265359; const REFR 
 @group(0) @binding(4) var<storage,read_write> goal:array<vec2f>;    // (h*, weight)
 @group(0) @binding(5) var<storage,read_write> resid:array<f32>;
 @group(0) @binding(6) var<storage,read_write> tab:array<vec4f>;     // cos/sin tables, [m*CAP+slot]
-@group(0) @binding(7) var<storage,read_write> adam:array<vec4f>;    // [2*i]=m, [2*i+1]=v
+@group(0) @binding(7) var<storage,read_write> adam:array<vec4f>;    // [2*i]=m, [2*i+1]=v; from 2*CAP: home x,y,t and how far a drop may stray (metres; 0 = anywhere)
 @group(0) @binding(8) var<storage,read_write> ctl:Ctl;
 
 fn amp(d:Drop)->f32 { return d.q*d.q*d.amul; }
@@ -19,16 +19,16 @@ fn amp(d:Drop)->f32 { return d.q*d.q*d.amul; }
 @compute @workgroup_size(64) fn findHits(@builtin(global_invocation_id) id:vec3u) {
   let d = drops[id.x]; if (d.kind < .5) { return; }
   let a = min(u.s0,u.s1); let b = max(u.s0,u.s1);
-  if (d.t > a && d.t <= b) { let h = atomicAdd(&ctl.hits,1u); if (h < 1024u) { ctl.list[h] = id.x; } }
+  if (d.t > a && d.t <= b) { let h = atomicAdd(&ctl.hits,1u); if (h < 4096u) { ctl.list[h] = id.x; } }
 }
 @compute @workgroup_size(64) fn evolve(@builtin(global_invocation_id) id:vec3u) {
   let j = id.x; if (j >= u.nm) { return; }
-  let md = modes[j]; let dt = u.s1-u.s0; let e = exp(-md.gam*dt); let c = cos(md.w*dt); let s = sin(md.w*dt);
+  let md = modes[j]; let dt = u.s1-u.s0; let gam = md.gam+u.drag; let e = exp(-gam*dt); let c = cos(md.w*dt); let s = sin(md.w*dt);
   let z = state[j]; var o = e*vec2f(z.x*c+z.y*s, z.y*c-z.x*s);
-  let n = min(atomicLoad(&ctl.hits),1024u);
+  let n = min(atomicLoad(&ctl.hits),4096u);
   for (var i=0u;i<n;i++) {
     let d = drops[ctl.list[i]]; let age = u.s1-d.t;
-    let a = -amp(d)*md.g*cos(PI*f32(md.m)*d.x)*cos(PI*f32(md.n)*d.y)*exp(-md.gam*age-.5*d.r*d.r*md.k2);
+    let a = -amp(d)*md.g*cos(PI*f32(md.m)*d.x)*cos(PI*f32(md.n)*d.y)*exp(-gam*age-.5*d.r*d.r*md.k2);
     o += u.dir*a*vec2f(sin(md.w*age),cos(md.w*age));
   }
   state[j] = o;
@@ -72,7 +72,8 @@ var<workgroup> pt:array<vec4f,96>;
   // One workgroup per drop: 64 threads each take a share of the 3,600 mode pairs.
   if (wg.x >= u.count) { return; }
   let i = (u.lo+wg.x)%CAP; var d = drops[i];
-  let live = !(d.kind < .5 || d.kind > 1.5 || d.t < u.s1+u.lead);
+  let home = adam[2u*CAP+i]; let tied = home.w > 0.;
+  let live = !(d.kind < .5 || d.kind > 1.5 || d.t < u.s1+select(u.lead,.004,tied));
   if (live) { for (var m=li;m<MM;m+=64u) { pt[m] = tab[m*CAP+wg.x]; } }
   workgroupBarrier();
   var g = vec4f(0.); let tau = u.T-d.t; let np = select(0u,u.nm-u.pairs,live);
@@ -94,13 +95,15 @@ var<workgroup> pt:array<vec4f,96>;
   let mh = mo/(1.-pow(.9,it)); let vh = ve/(1.-pow(.985,it));
   let st = ctl.f*vec4f(.03,.0015,.0015,.0025)*mh/(sqrt(vh)+1e-12);
   d.q = clamp(abs(d.q-st.x),0.,4.); d.x = clamp(d.x-st.y,.004,.996); d.y = clamp(d.y-st.z,.004,.996);
-  d.t = clamp(d.t-st.w, u.s1+u.lead, u.T-.03);
+  if (tied) { // part of a sculpture: stay within a few millimetres of home, and stay big enough to see
+    let b = home.w/2.4; d.q = max(d.q,.25); d.x = clamp(d.x,home.x-b,home.x+b); d.y = clamp(d.y,home.y-b,home.y+b); d.t = clamp(d.t-st.w,home.z-home.w/6.2,home.z+home.w/6.2);
+  } else { d.t = clamp(d.t-st.w, u.s1+u.lead, u.T-max(.03,u.gap)); }
   drops[i] = d;
 }
 
 // "The same storm, a blink out of step": shift every planned drop's landing by up to +-bump seconds. The opposite sign undoes it.
 @compute @workgroup_size(64) fn jitter(@builtin(global_invocation_id) id:vec3u) {
-  let d = drops[id.x]; if (d.kind != 1.) { return; }
+  let d = drops[id.x]; if (d.kind < .5 || d.kind > 1.5) { return; }
   drops[id.x].t = d.t + u.bump*(2.*d.seed-1.);
 }
 // Call off every drop that has not yet entered the room.

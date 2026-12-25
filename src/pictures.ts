@@ -1,6 +1,6 @@
 /** Everything the rain can be asked for becomes an N x N luminance map. */
 import { TARGET_N as N, type TargetOpts } from './target';
-export interface Picture { lum: Float32Array; opts?: TargetOpts; caption?: string }
+export interface Picture { lum: Float32Array; opts?: TargetOpts; caption?: string; act?: 'film' | 'statue' }
 const canvas = () => new OffscreenCanvas(N, N).getContext('2d', { willReadFrequently: true })!;
 function grab(c: OffscreenCanvasRenderingContext2D) { const d = c.getImageData(0, 0, N, N).data, l = new Float32Array(N * N); for (let i = 0; i < l.length; i++) l[i] = (d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11) / 255; return l; }
 export async function imagePicture(src: string, caption?: string): Promise<Picture> { const b = await createImageBitmap(await (await fetch(src)).blob()), c = canvas(); c.imageSmoothingQuality = 'high'; c.drawImage(b, 0, 0, N, N); return { lum: grab(c), caption }; }

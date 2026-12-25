@@ -1,10 +1,10 @@
 /** The living pool: spectral water, the drop ring, and the planner that conspires with the rain. */
-import { CAP, L, M, REFR, buildModes, type Modes } from './phys';
+import { CAP, FALL, L, M, REFR, buildModes, type Modes } from './phys'; import { statueGap, type Film, type Statue } from './acts';
 import poolSrc from './pool.wgsl?raw';
 import synthSrc from './synth.wgsl?raw';
 import causticSrc from './caustic.wgsl?raw';
 
-export interface Plan { T: number; lo: number; count: number; start: number }
+export interface Plan { gap: number; T: number; lo: number; count: number; start: number }
 const DS = 8; // floats per drop
 export class Pool {
   modes: Modes = buildModes();
@@ -13,6 +13,7 @@ export class Pool {
   head = 0;                    // next free ring slot
   plan: Plan | null = null;
   budget = 300;
+  drag = 0;                    // extra damping, 1/s: thick water forgets quickly, which is what lets it show a film
   err = 1; iters = 0; private reading = false;
   private bufs: Record<string, GPUBuffer> = {};
   private pipes: Record<string, GPUComputePipeline> = {};
@@ -28,12 +29,12 @@ export class Pool {
     for (let j = 0; j < K; j++) { i[j * 8] = q.m[j]; i[j * 8 + 1] = q.n[j]; f.set([q.w[j], q.gam[j], q.g[j], q.k2[j], q.W2[j], 0], j * 8 + 2); }
     dev.queue.writeBuffer(modes, 0, a);
     this.drops = buf('drops', CAP * DS * 4); this.state = buf('state', K * 8);
-    buf('goal', K * 8); buf('resid', K * 4); buf('tab', M * CAP * 16); buf('adam', CAP * 32); buf('ctl', 32 + 4096);
+    buf('goal', K * 8); buf('resid', K * 4); buf('tab', M * CAP * 16); buf('adam', CAP * 48); buf('ctl', 32 + 16384);
     this.uni = dev.createBuffer({ size: 256 * 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const names = ['modes', 'drops', 'state', 'goal', 'resid', 'tab', 'adam', 'ctl'];
-    const bgl = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: 4, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 48 } },
+    const bgl = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: 4, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 64 } },
       ...names.map((n, k) => ({ binding: k + 1, visibility: 4, buffer: { type: (n === 'modes' ? 'read-only-storage' : 'storage') as GPUBufferBindingType } }))] });
-    this.poolBG = dev.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: this.uni, size: 48 } }, ...names.map((n, k) => ({ binding: k + 1, resource: { buffer: this.bufs[n] } }))] });
+    this.poolBG = dev.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: this.uni, size: 64 } }, ...names.map((n, k) => ({ binding: k + 1, resource: { buffer: this.bufs[n] } }))] });
     const mod = dev.createShaderModule({ code: poolSrc }), lay = dev.createPipelineLayout({ bindGroupLayouts: [bgl] });
     for (const e of ['findHits', 'evolve', 'tables', 'predict', 'measure', 'descend', 'jitter', 'cancel']) this.pipes[e] = dev.createComputePipeline({ layout: lay, compute: { module: mod, entryPoint: e } });
     // synthesis
@@ -72,7 +73,7 @@ export class Pool {
     return slot;
   }
   /** Conspire: choose `n` drops landing in (start, T) whose ripples add up to surface F at time T. */
-  conspire(F: Float32Array, start: number, T: number, n = 4500, rnd: () => number = Math.random) {
+  conspire(F: Float32Array, start: number, T: number, n = 4500, statue: Statue | null = null, rnd: () => number = Math.random) {
     const q = this.modes, K = q.count, span = Math.round((T - start) * 1e4) / 1e4, tb = 48, rb = 6, R0 = 0.014, R1 = 0.035;
     const goal = new Float32Array(K * 2), tauOf = (u: number) => 0.05 + (span - 0.05) * u ** 1.5;
     let bn = 0; for (let j = 0; j < K; j++) { const h = -F[q.n[j] * M + q.m[j]]; goal[j * 2] = h; bn += (REFR * q.k2[j] * h) ** 2 * q.W2[j]; }
@@ -89,24 +90,34 @@ export class Pool {
     let W = 0; for (let j = 0; j < K; j++) { const w = Math.min(mean / rms[j], 1e3) * q.W2[j] * q.k2[j] ** 2; goal[j * 2 + 1] = w; W += w * goal[j * 2] ** 2; }
     for (let j = 0; j < K; j++) goal[j * 2 + 1] /= W;
     const sc = Math.sqrt(bn / n) * 3; this.typical = this.typical * 0.5 + sc / 3 * 0.5;
-    const arr = new Float32Array(n * DS), lo = this.head;
-    for (let i = 0; i < n; i++) {
-      const ut = (i + rnd()) / n, ur = rnd(), a = Math.min(tb - 1, ut * tb | 0), b = Math.min(rb - 1, ur * rb | 0);
+    const ns = statue?.n ?? 0, gap = statue ? statueGap(statue) : 0, home = new Float32Array(CAP * 4), arr = new Float32Array(n * DS), lo = this.head;
+    for (let i = 0; i < ns; i++) { // the sculpture: every drop starts exactly on its surface, and may stray 3 mm
+      const s = statue!, t = T - gap + s.h[i] / FALL, u = ((T - t - 0.05) / (span - 0.05)) ** (1 / 1.5), ur = rnd(), a = Math.min(tb - 1, u * tb | 0), b = Math.min(rb - 1, ur * rb | 0), slot = (lo + i) % CAP;
+      arr.set([s.x[i], s.y[i], t, 0.55, R0 * (R1 / R0) ** ur, sc / nt[a * rb + b], s.seed[i], 1.1 + .3 * s.tone[i]], i * DS); home.set([s.x[i], s.y[i], t, .003], slot * 4);
+    }
+    const u0 = Math.max(0, (gap - .05) / (span - .05)) ** (1 / 1.5);
+    for (let i = ns; i < n; i++) {
+      const ut = u0 + (1 - u0) * (i - ns + rnd()) / (n - ns), ur = rnd(), a = Math.min(tb - 1, ut * tb | 0), b = Math.min(rb - 1, ur * rb | 0);
       arr.set([0.01 + 0.98 * rnd(), 0.01 + 0.98 * rnd(), T - tauOf(ut), 0.3, R0 * (R1 / R0) ** ur, sc / nt[a * rb + b], rnd(), 1], i * DS);
     }
     const first = Math.min(n, CAP - lo);
     this.dev.queue.writeBuffer(this.drops, lo * DS * 4, arr, 0, first * DS); if (first < n) this.dev.queue.writeBuffer(this.drops, 0, arr, first * DS);
     this.head = (lo + n) % CAP;
-    this.dev.queue.writeBuffer(this.bufs.goal, 0, goal); this.dev.queue.writeBuffer(this.bufs.adam, 0, new Float32Array(CAP * 8));
+    this.dev.queue.writeBuffer(this.bufs.goal, 0, goal); this.dev.queue.writeBuffer(this.bufs.adam, 0, new Float32Array(CAP * 8)); this.dev.queue.writeBuffer(this.bufs.adam, CAP * 32, home);
     this.dev.queue.writeBuffer(this.bufs.ctl, 0, new Float32Array([0, 1, 1, 1, 0, 0, 0, 0]));
-    this.plan = { T, lo, count: n, start }; this.err = 1; this.iters = 0; return this.plan;
+    this.plan = { gap, T, lo, count: n, start }; this.err = 1; this.iters = 0; return this.plan;
+  }
+  /** Queue the drops of a looping film that land before `until`; returns how many loops-and-drops have been queued so far. */
+  pour(f: Film, t0: number, from: number, until: number) {
+    const out: number[] = []; let i = from; for (;; i++) { const t = t0 + Math.floor(i / f.n) * f.P + f.t[i % f.n]; if (t >= until || out.length >= 4096 * DS) break; const k = i % f.n; out.push(f.x[k], f.y[k], t, 1, f.r[k], f.amp[k], (i * .61803) % 1, 2); }
+    const m = out.length / DS; if (!m) return i; const a = new Float32Array(out), first = Math.min(m, CAP - this.head); this.dev.queue.writeBuffer(this.drops, this.head * DS * 4, a, 0, first * DS); if (first < m) this.dev.queue.writeBuffer(this.drops, 0, a, first * DS); this.head = (this.head + m) % CAP; return i;
   }
   /** Tell free drops that are still pending they belong to the plan's bookkeeping too. */
   includeFrom(slot: number) { if (this.plan) { this.plan.count += (this.plan.lo - slot + CAP) % CAP; this.plan.lo = slot; } }
 
   private u(s0: number, s1: number, lead: number, bump = 0) {
-    const a = new ArrayBuffer(48), f = new Float32Array(a), i = new Uint32Array(a), p = this.plan;
-    f.set([s0, s1, p?.T ?? 0, lead]); i[4] = p?.lo ?? 0; i[5] = p?.count ?? 0; i[6] = this.modes.count; f[7] = s1 >= s0 ? 1 : -1; f[8] = this.budget; f[9] = bump; f[10] = 1e-4; i[11] = this.modes.pairs;
+    const a = new ArrayBuffer(64), f = new Float32Array(a), i = new Uint32Array(a), p = this.plan;
+    f.set([s0, s1, p?.T ?? 0, lead]); i[4] = p?.lo ?? 0; i[5] = p?.count ?? 0; i[6] = this.modes.count; f[7] = s1 >= s0 ? 1 : -1; f[8] = this.budget; f[9] = bump; f[10] = 1e-4; i[11] = this.modes.pairs; f[12] = this.drag; f[13] = p?.gap ?? 0;
     const o = (this.ustage = (this.ustage + 1) % 64) * 256; this.dev.queue.writeBuffer(this.uni, o, a); return [o];
   }
   /** Advance (or rewind) the water to time s1. */

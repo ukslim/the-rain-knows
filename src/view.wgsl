@@ -3,5 +3,5 @@ struct V { @builtin(position) p:vec4f };
 @fragment fn fs(v:V)->@location(0) vec4f{
   let q=(v.p.xy/cam.res*2.-1.)*vec2f(1.,-1.); let rd=normalize(cam.fwd+cam.fov*(q.x*cam.aspect*cam.right+q.y*cam.up));
   let j=fract(52.9829189*fract(dot(v.p.xy,vec2f(.06711056,.00583715))));
-  return vec4f(world(cam.eye,rd,j,2.*cam.fov/cam.res.y),1.);
+  return vec4f(world(cam.eye,rd,j,2.*cam.fov/cam.res.y)*mix(1.,.42,cam.dive),1.);
 }

@@ -1,4 +1,4 @@
-import type { Piece } from './main'; import { compose, strokesPicture, videoPicture } from './pictures';
+import { FILM, statuePicture, type Piece } from './main'; import { compose, strokesPicture, videoPicture } from './pictures';
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const wait = (s: number) => new Promise(r => setTimeout(r, s * 1000));
 export class Ui {
@@ -8,7 +8,9 @@ export class Ui {
   get busy(): boolean { return this.scrubbing || !$('#why').hidden || this.mode === 'write'; }
   async say(t: string, secs = 5) { const id = ++this.sayId; if (this.sayEl.classList.contains('on')) { this.sayEl.classList.remove('on'); await wait(.7); if (id !== this.sayId) return; } this.sayEl.textContent = t; this.sayEl.classList.add('on'); await wait(secs); if (id === this.sayId) this.sayEl.classList.remove('on'); }
   hush() { this.sayId++; this.sayEl.classList.remove('on'); }
-  storm(n: number) { if (n === 1) void this.say('Touch the water. Try to stop it.', 5); }
+  film(k: number) { $('#again [data-act=film]').hidden = false; if (k === 0) { this.sayId++; void this.say('California, 1878. A horse, photographed eleven times.', 4.2); setTimeout(() => { if (this.p.phase === 'film') void this.say('The rain has learned all eleven.', 4); }, 6200); } if (k === 1) setTimeout(() => { if (this.p.phase === 'film') void this.say('Touch the water. Try to stop her.', 5); }, 2600); if (k === 2) void this.say('She runs straight through it.', 4); }
+  hang() { $('#again [data-act=statue]').hidden = false; const id = this.sayId; setTimeout(() => { if (id === this.sayId && this.p.phase === 'hang') void this.say('The next picture, on its way down.', 4.2); }, 2200); setTimeout(() => { if (this.p.phase === 'hang') void this.say('Drag to walk around him.', 3.6); }, 7600); }
+  storm(n: number) { if (n === 3) void this.say('Touch the water. Try to stop it.', 5); }
   async arrived(o: { n: number; broken: boolean; touched: boolean; late: boolean; caption?: string; drops: number }) {
     const id = ++this.sayId, first = !this.known; this.known = true; if (first) setTimeout(() => { if (!this.mode) this.bar.classList.add('on'); }, 7500);
     await wait(1.8); if (id !== this.sayId) return;
@@ -21,7 +23,7 @@ export class Ui {
   certainty(v: number | null) { this.sure.classList.toggle('on', v !== null && this.known && !this.mode); if (v !== null) (this.sure.querySelector('b') as HTMLElement).style.transform = `scaleX(${v.toFixed(3)})`; }
   scrubber(on: boolean, nudged = false) { this.time.hidden = !on || !!this.mode; document.body.classList.toggle('timing', on && !this.mode); $('#nudge').textContent = nudged ? 'put them back' : 'nudge every drop'; }
   scrubPos(u: number) { if (!this.scrubbing) this.range.value = String(u); }
-  fallback() { const f = $('#fallback'); f.hidden = false; void f.querySelector('video')!.play().catch(() => 0); for (const s of ['#bar', '#how', '#snd', '#sure', '#time', '#say']) $(s).hidden = true; }
+  fallback() { const f = $('#fallback'); f.hidden = false; void f.querySelector('video')!.play().catch(() => 0); for (const s of ['#bar', '#again', '#how', '#snd', '#sure', '#time', '#say']) $(s).hidden = true; }
 
   bind(p: Piece) {
     this.p = p; const c = $<HTMLCanvasElement>('#c'), nd = (e: PointerEvent): [number, number] => [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2]; let act: null | 'touch' | 'look' | 'draw' = null, lx = 0, ly = 0;
@@ -43,6 +45,7 @@ export class Ui {
     $('#nudge').addEventListener('click', () => p.nudge());
     this.snd.addEventListener('click', () => this.sound(this.snd.getAttribute('aria-pressed') !== 'true'));
     this.bar.addEventListener('click', e => { const d = (e.target as HTMLElement).dataset.do; if (!d) return; if (!this.soundTouched) this.sound(true); if (d === 'write') this.enter('write'); if (d === 'draw') this.enter('draw'); if (d === 'face') void this.face(); });
+    $('#again').addEventListener('click', e => { const a = (e.target as HTMLElement).dataset.act; if (!a) return; if (!this.soundTouched) this.sound(true); if (a === 'film') { if (p.phase === 'film') return; p.request([FILM]); } else void statuePicture().then(s => p.request([s])); this.hush(); void this.say('On its way.', 2.5); });
     $('#write').addEventListener('submit', e => { e.preventDefault(); const i = $<HTMLInputElement>('#write input'), v = i.value.trim(); i.blur(); this.leave(); if (v) { p.request(compose(v)); i.value = ''; this.ordered(); this.offer(v); } });
     $('#cancel').addEventListener('click', () => this.leave());
     $('#go').addEventListener('click', () => { if (this.mode === 'draw') { const s = this.strokes.filter(s => s.length); this.leave(); if (s.length) { p.request([strokesPicture(s)]); this.ordered(); } } else if (this.mode === 'face') { const v = $<HTMLVideoElement>('#mirror video'); if (!v.videoWidth) return; const pic = videoPicture(v); this.leave(); p.request([pic]); this.ordered(); } });

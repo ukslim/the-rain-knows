@@ -23,5 +23,6 @@ export class Rain {
   }
   set(p: { rate: number; density: number; converge: number; hold: number }) { this.node?.port.postMessage(p); }
   splash(pan: number, size: number) { this.node?.port.postMessage({ splash: size, pan }); }
+  hoof(pan: number, size: number) { this.node?.port.postMessage({ hoof: size, pan }); }
   mute(m: boolean) { this.muted = m; if (this.ctx && this.master) this.master.gain.setTargetAtTime(m ? 0 : 1.7, this.ctx.currentTime, 0.15); }
 }

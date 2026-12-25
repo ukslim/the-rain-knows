@@ -21,6 +21,11 @@ export class RainSynth {
     this.spawn(230 + 120 * r(), 0.34 * s, 0.11, 2.2, pan, .6); this.spawn(520 + 300 * r(), 0.2 * s, 0.06, 3, pan, .6);
     for (let i = 0; i < 4; i++) this.spawn(1400 + 2600 * r(), 0.05 * s, 0.03, 1, pan + (r() - .5) * .4, .8);
   }
+  /** A hoof coming down in shallow water: a thud you feel, a slap, and a little spray. */
+  hoof(size: number, pan: number) {
+    const r = this.rnd; this.spawn(74 + 14 * r(), .42 * size, .055, -.35, pan * .6, .35); this.spawn(150 + 40 * r(), .2 * size, .035, -.3, pan, .4);
+    for (let i = 0; i < 5; i++) this.spawn(900 + 2400 * r(), .03 * size, .016 + .02 * r(), 1.4, pan + (r() - .5) * .5, .7);
+  }
   render(l: Float32Array, r: Float32Array, wl: Float32Array, wr: Float32Array) {
     const { sr, p, goal: q } = this, n = l.length, k = 1 - Math.exp(-n / sr / 0.05); for (const x of ['rate', 'density', 'converge', 'hold'] as const) p[x] += (q[x] - p[x]) * (x === 'hold' ? k * .12 : k);
     l.fill(0); r.fill(0); wl.fill(0); wr.fill(0);

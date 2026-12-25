@@ -2,7 +2,7 @@ import { CAP } from './phys'; import type { Pool } from './pool';
 import scene from './scene.wgsl?raw'; import view from './view.wgsl?raw'; import dropsSrc from './drops.wgsl?raw'; import post from './post.wgsl?raw';
 export type V3 = [number, number, number];
 export interface Shot { eye: V3; at: V3; fov: number; roll?: number }
-export interface Look { rate: number; s: number; time: number; focus: number; glow: number; storm: number; exposure: number; fade: number; vignette: number; bloom: number }
+export interface Look { rate: number; s: number; time: number; focus: number; glow: number; storm: number; exposure: number; fade: number; dim: number; vignette: number; bloom: number }
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 export class Renderer {
@@ -44,7 +44,7 @@ export class Renderer {
     const f = norm(sub(shot.at, shot.eye)); let r = norm(cross(f, Math.abs(f[1]) > 0.9995 ? [0, 0, -1] : [0, 1, 0])), u = cross(r, f); const fov = Math.tan(shot.fov / 2), aspect = this.w / this.h;
     if (shot.roll) { const c = Math.cos(shot.roll), s = Math.sin(shot.roll), r0 = r; r = r0.map((v, i) => v * c + u[i] * s) as V3; u = u.map((v, i) => v * c - r0[i] * s) as V3; }
     this.basis = { eye: shot.eye, r, u, f, fov, aspect };
-    this.dev.queue.writeBuffer(this.uni, 0, new Float32Array([...shot.eye, fov, ...r, aspect, ...u, k.time, ...f, k.rate, this.w, this.h, k.s, k.focus, k.glow, k.storm, 0, 0]));
+    this.dev.queue.writeBuffer(this.uni, 0, new Float32Array([...shot.eye, fov, ...r, aspect, ...u, k.time, ...f, k.rate, this.w, this.h, k.s, k.focus, k.glow, k.storm, k.dim, 0]));
     this.dev.queue.writeBuffer(this.pu, 0, new Float32Array([k.exposure, k.bloom, k.vignette, k.time % 10, k.fade, 0, this.w, this.h]));
     const pass = (t: GPUTextureView, p: GPURenderPipeline, bg: GPUBindGroup, load = false, bc?: number) => { const r = enc.beginRenderPass({ colorAttachments: [{ view: t, loadOp: load ? 'load' : 'clear', storeOp: 'store' }] }); r.setPipeline(p); r.setBindGroup(0, bg); if (bc) r.setBlendConstant([bc, bc, bc, bc]); r.draw(3); return r; };
     pass(this.raw.createView(), this.viewP, this.viewBG).end(); const m = pass(this.hdr.createView(), this.aaP, this.aaBG); m.setPipeline(this.dropP); m.setBindGroup(0, this.dropBG); m.draw(6, CAP * 7); m.end();

@@ -12,6 +12,7 @@ button:focus-visible,input:focus-visible{outline:1px solid var(--gold);outline-o
 #bar button:hover,#act button:hover,#write button:hover,#snd:hover,#how:hover,#nudge:hover{color:var(--ink)}
 #go,#write button{color:var(--gold)!important}
 #write input{width:min(20em,56vw);padding:8px 2px;border-bottom:1px solid #e9efe955;user-select:text;-webkit-user-select:text;outline-offset:2px}#write input::placeholder{color:#e9efe970}
+#again{position:fixed;left:28px;top:calc(22px + env(safe-area-inset-top));display:flex;gap:26px;opacity:0;pointer-events:none;transition:opacity 1.4s}#bar.on~#again{opacity:1;pointer-events:auto}#again button{color:var(--dim);transition:color .25s;padding:8px 2px;text-shadow:0 0 12px #000}#again button:hover{color:var(--ink)}
 #snd{position:fixed;right:28px;bottom:calc(34px + env(safe-area-inset-bottom))}
 #sure{position:fixed;left:28px;bottom:calc(42px + env(safe-area-inset-bottom));width:150px;font-size:13px;color:var(--dim);opacity:0;transition:opacity .8s;text-shadow:0 0 12px #000}#sure.on{opacity:1}
 #sure i{display:block;height:2px;margin-top:7px;background:#e9efe926}#sure b{display:block;height:100%;width:100%;background:var(--gold);transform-origin:0 50%;transform:scaleX(0)}
