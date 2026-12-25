@@ -28,9 +28,9 @@ export class Pool {
     for (let j = 0; j < K; j++) { i[j * 8] = q.m[j]; i[j * 8 + 1] = q.n[j]; f.set([q.w[j], q.gam[j], q.g[j], q.k2[j], q.W2[j], 0], j * 8 + 2); }
     dev.queue.writeBuffer(modes, 0, a);
     this.drops = buf('drops', CAP * DS * 4); this.state = buf('state', K * 8);
-    buf('goal', K * 8); buf('resid', K * 4); buf('tab', M * CAP * 16); buf('adam', CAP * 32); buf('ctl', 32); buf('hits', 4096);
+    buf('goal', K * 8); buf('resid', K * 4); buf('tab', M * CAP * 16); buf('adam', CAP * 32); buf('ctl', 32 + 4096);
     this.uni = dev.createBuffer({ size: 256 * 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const names = ['modes', 'drops', 'state', 'goal', 'resid', 'tab', 'adam', 'ctl', 'hits'];
+    const names = ['modes', 'drops', 'state', 'goal', 'resid', 'tab', 'adam', 'ctl'];
     const bgl = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: 4, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 48 } },
       ...names.map((n, k) => ({ binding: k + 1, visibility: 4, buffer: { type: (n === 'modes' ? 'read-only-storage' : 'storage') as GPUBufferBindingType } }))] });
     this.poolBG = dev.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: this.uni, size: 48 } }, ...names.map((n, k) => ({ binding: k + 1, resource: { buffer: this.bufs[n] } }))] });
@@ -59,29 +59,31 @@ export class Pool {
     for (let j = 0; j < q.count; j += 3) { const v = REFR * q.k2[j] * q.g[j] * Math.sin(q.w[j] * tau) * Math.exp(-q.gam[j] * tau - 0.5 * r * r * q.k2[j]); s += v * v * q.W2[j] * q.W2[j]; }
     return Math.sqrt(s * 3);
   }
-  private refNorm = 0;
+  private refNorm = 0; private table: { span: number; rms: Float32Array; nt: Float32Array; mean: number } | null = null;
   private write(slot: number, d: number[]) { this.dev.queue.writeBuffer(this.drops, (slot % CAP) * DS * 4, new Float32Array(d)); }
   /** One free drop. x,y in 0..1, strength 1 = an ordinary raindrop. Returns its slot. */
   addDrop(x: number, y: number, t: number, r = 0.02, strength = 1) {
     this.refNorm ||= this.norm(0.12, 0.02);
     const slot = this.head; this.head = (this.head + 1) % CAP;
-    this.write(slot, [x, y, t, 1, r, this.typical * 0.5 * strength / this.refNorm, Math.random(), 2]);
+    this.write(slot, [x, y, t, 1, r, this.typical * 1.7 * strength / this.refNorm, Math.random(), 2]);
     if (this.plan && t < this.plan.T) this.plan.count = Math.max(this.plan.count, ((slot - this.plan.lo + CAP) % CAP) + 1);
     return slot;
   }
   /** Conspire: choose `n` drops landing in (start, T) whose ripples add up to surface F at time T. */
   conspire(F: Float32Array, start: number, T: number, n = 4500, rnd: () => number = Math.random) {
-    const q = this.modes, K = q.count, span = T - start, tb = 48, rb = 6, R0 = 0.014, R1 = 0.035;
+    const q = this.modes, K = q.count, span = Math.round((T - start) * 1e4) / 1e4, tb = 48, rb = 6, R0 = 0.014, R1 = 0.035;
     const goal = new Float32Array(K * 2), tauOf = (u: number) => 0.05 + (span - 0.05) * u ** 1.5;
-    const rms = new Float32Array(K), nt = new Float32Array(tb * rb); let bn = 0;
-    for (let j = 0; j < K; j++) { const h = -F[q.n[j] * M + q.m[j]]; goal[j * 2] = h; bn += (REFR * q.k2[j] * h) ** 2 * q.W2[j]; }
-    const col = new Float32Array(K);
-    for (let a = 0; a < tb; a++) for (let b = 0; b < rb; b++) {
-      const tau = tauOf((a + 0.5) / tb), r = R0 * (R1 / R0) ** ((b + 0.5) / rb); let s = 0;
-      for (let j = 0; j < K; j++) { const v = REFR * q.k2[j] * q.g[j] * Math.sin(q.w[j] * tau) * Math.exp(-q.gam[j] * tau - 0.5 * r * r * q.k2[j]); col[j] = v * v * q.W2[j] * q.W2[j]; s += col[j]; }
-      nt[a * rb + b] = Math.sqrt(s); for (let j = 0; j < K; j++) rms[j] += col[j] / s;
+    let bn = 0; for (let j = 0; j < K; j++) { const h = -F[q.n[j] * M + q.m[j]]; goal[j * 2] = h; bn += (REFR * q.k2[j] * h) ** 2 * q.W2[j]; }
+    if (this.table?.span !== span) { // how loudly each kind of drop speaks to each wave; same for every storm of this length
+      const rms = new Float32Array(K), nt = new Float32Array(tb * rb), col = new Float32Array(K); let mean = 0;
+      for (let a = 0; a < tb; a++) for (let b = 0; b < rb; b++) {
+        const tau = tauOf((a + 0.5) / tb), r = R0 * (R1 / R0) ** ((b + 0.5) / rb); let s = 0;
+        for (let j = 0; j < K; j++) { const v = REFR * q.k2[j] * q.g[j] * Math.sin(q.w[j] * tau) * Math.exp(-q.gam[j] * tau - 0.5 * r * r * q.k2[j]); col[j] = v * v * q.W2[j] * q.W2[j]; s += col[j]; }
+        nt[a * rb + b] = Math.sqrt(s); for (let j = 0; j < K; j++) rms[j] += col[j] / s;
+      }
+      for (let j = 0; j < K; j++) { rms[j] = Math.sqrt(rms[j]); mean += rms[j] / K; } this.table = { span, rms, nt, mean };
     }
-    let mean = 0; for (let j = 0; j < K; j++) { rms[j] = Math.sqrt(rms[j]); mean += rms[j] / K; }
+    const { rms, nt, mean } = this.table!;
     let W = 0; for (let j = 0; j < K; j++) { const w = Math.min(mean / rms[j], 1e3) * q.W2[j] * q.k2[j] ** 2; goal[j * 2 + 1] = w; W += w * goal[j * 2] ** 2; }
     for (let j = 0; j < K; j++) goal[j * 2 + 1] /= W;
     const sc = Math.sqrt(bn / n) * 3; this.typical = this.typical * 0.5 + sc / 3 * 0.5;

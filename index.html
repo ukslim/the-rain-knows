@@ -12,12 +12,19 @@
 <div id="mirror" hidden><video playsinline muted></video><i></i></div>
 <div id="time" hidden><input type="range" min="0" max="1" step="0.0005" value="0.8" aria-label="Turn back time"><div><span>drag to turn back time</span><button id="nudge" type="button">nudge every drop</button></div></div>
 <div id="sure" aria-hidden="true"><span>how sure the rain is</span><i><b></b></i></div>
-<nav id="bar">
-  <button type="button" data-do="write">Write</button><button type="button" data-do="draw">Draw</button><button type="button" data-do="face">Your face</button>
+<nav id="bar" style="opacity:0">
+  <button type="button" data-do="write">Write</button><button type="button" data-do="draw">Draw</button><button type="button" data-do="face">Your face</button><button type="button" id="share" hidden>Copy link</button>
 </nav>
 <form id="write" hidden><input type="text" maxlength="60" autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="tell the rain what to say" aria-label="Tell the rain what to say"><button type="submit">Let it rain</button></form>
 <div id="act" hidden><button type="button" id="cancel">Cancel</button><button type="button" id="go">Let it rain</button></div>
-<button id="snd" type="button" aria-pressed="false">sound on</button>
+<button id="snd" type="button" aria-pressed="false">Sound: off</button>
+<button id="how" type="button" aria-expanded="false" aria-controls="why">How?</button>
+<section id="why" hidden><h2>None of this is a recording</h2>
+<p>You choose a picture. The page works out the exact shape a pool of water would need for its ripples to focus sunlight into that picture on the floor.</p>
+<p>Then it works backwards: when, where and how hard must 4,500 raindrops land, so that their ripples cross, bounce off the walls and add up to that shape for a hundredth of a second?</p>
+<p>It keeps solving while the rain falls. Touch the water and the drops still on their way are re-aimed to cancel your ripples. Only the last second is beyond its reach.</p>
+<p>The light is traced through the real surface, colour by colour. The picture is solved for where you are standing, through the same moving water, so walk around it (drag the dark floor) and it bends.</p>
+<p class="n">7,323 wave modes, evolved exactly, so time runs backwards as easily as forwards. Real gravity and surface-tension dispersion. About 170 rounds of gradient descent a second in WebGPU, beside the ray tracer. Every sound is synthesised. Your camera picture never leaves this page.</p></section>
 <div id="fallback" hidden><video muted loop playsinline preload="none" src="film/rain.mp4"></video><div><h1>The Rain Knows</h1><p>This is a recording. The real thing works out every raindrop live, on your own graphics chip, which needs WebGPU: a current Chrome, Edge or Safari on a computer.</p></div></div>
 <script type="module" src="/src/main.ts"></script>
 </body></html>

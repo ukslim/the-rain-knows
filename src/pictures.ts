@@ -5,14 +5,14 @@ const canvas = () => new OffscreenCanvas(N, N).getContext('2d', { willReadFreque
 function grab(c: OffscreenCanvasRenderingContext2D) { const d = c.getImageData(0, 0, N, N).data, l = new Float32Array(N * N); for (let i = 0; i < l.length; i++) l[i] = (d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11) / 255; return l; }
 export async function imagePicture(src: string, caption?: string): Promise<Picture> { const b = await createImageBitmap(await (await fetch(src)).blob()), c = canvas(); c.imageSmoothingQuality = 'high'; c.drawImage(b, 0, 0, N, N); return { lum: grab(c), caption }; }
 export function videoPicture(v: HTMLVideoElement): Picture {
-  const c = canvas(), s = Math.min(v.videoWidth, v.videoHeight) * .86; c.imageSmoothingQuality = 'high'; c.translate(N, 0); c.scale(-1, 1); c.drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, N, N);
+  const c = canvas(), s = Math.min(v.videoWidth, v.videoHeight) * .74; c.imageSmoothingQuality = 'high'; c.translate(N, 0); c.scale(-1, 1); c.drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, N, N);
   const l = grab(c); equalise(l);
   // let the room behind you fall away into plain light
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const r = Math.hypot((x - N / 2) / (N * .40), (y - N * .5) / (N * .5)), k = Math.min(1, Math.max(0, (r - .78) / .34)); l[y * N + x] += (.42 - l[y * N + x]) * k * k * (3 - 2 * k); }
-  return { lum: l, opts: { hp: 6, gain: 2.1 } };
+  return { lum: l, opts: { hp: 6, gain: 1.9, floor: .36 } };
 }
 /** Contrast-limited local equalisation, so a face in a dim room still has a face's worth of light in it. */
-function equalise(l: Float32Array, G = 6, clip = 2.6) {
+function equalise(l: Float32Array, G = 6, clip = 2.1) {
   const B = 64, maps: Float32Array[] = [], cs = N / G, m = cs * .5;
   for (let gy = 0; gy < G; gy++) for (let gx = 0; gx < G; gx++) {
     const h = new Float32Array(B); let n = 0;
@@ -22,7 +22,7 @@ function equalise(l: Float32Array, G = 6, clip = 2.6) {
   const src = l.slice();
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const u = Math.min(G - 1, Math.max(0, x / cs - .5)), v = Math.min(G - 1, Math.max(0, y / cs - .5)), i = Math.min(G - 2, u | 0), j = Math.min(G - 2, v | 0), f = u - i, g = v - j, b = Math.min(B - 1, src[y * N + x] * B | 0);
-    const e = (maps[j * G + i][b] * (1 - f) + maps[j * G + i + 1][b] * f) * (1 - g) + (maps[(j + 1) * G + i][b] * (1 - f) + maps[(j + 1) * G + i + 1][b] * f) * g; l[y * N + x] = src[y * N + x] * .3 + e * .7;
+    const e = (maps[j * G + i][b] * (1 - f) + maps[j * G + i + 1][b] * f) * (1 - g) + (maps[(j + 1) * G + i][b] * (1 - f) + maps[(j + 1) * G + i + 1][b] * f) * g; l[y * N + x] = src[y * N + x] * .42 + e * .58;
   }
 }
 const FACE = (px: number) => `900 ${px}px "Avenir Next", Futura, "Segoe UI", "Helvetica Neue", Arial, sans-serif`;

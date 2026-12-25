@@ -1,0 +1,2 @@
+import { launch } from './chrome.mjs'; const { browser, page } = await launch(1200, 700); await page.evaluateOnNewDocument(() => Object.defineProperty(navigator, 'gpu', { value: undefined })); await page.goto(process.env.URL); await new Promise(r => setTimeout(r, 5000)); await page.screenshot({ path: 'shots/tmp/fallback.png' });
+console.log('video t', await page.evaluate(() => document.querySelector('#fallback video').currentTime)); await browser.close();

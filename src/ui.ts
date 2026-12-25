@@ -5,21 +5,23 @@ export class Ui {
   private p!: Piece; private sayEl = $('#say'); private bar = $('#bar'); private time = $('#time'); private range = $<HTMLInputElement>('#time input'); private sure = $('#sure'); private snd = $('#snd');
   private sayId = 0; private mode: null | 'write' | 'draw' | 'face' = null; private stream: MediaStream | null = null; private strokes: [number, number][][] = []; private px: [number, number][][] = []; private scrubbing = false; private known = false; private soundTouched = false;
   /** Someone is in the middle of something: don't move on. */
-  get busy() { return this.scrubbing || this.mode === 'write'; }
+  get busy(): boolean { return this.scrubbing || !$('#why').hidden || this.mode === 'write'; }
   async say(t: string, secs = 5) { const id = ++this.sayId; if (this.sayEl.classList.contains('on')) { this.sayEl.classList.remove('on'); await wait(.7); if (id !== this.sayId) return; } this.sayEl.textContent = t; this.sayEl.classList.add('on'); await wait(secs); if (id === this.sayId) this.sayEl.classList.remove('on'); }
   hush() { this.sayId++; this.sayEl.classList.remove('on'); }
   storm(n: number) { if (n === 1) void this.say('Touch the water. Try to stop it.', 5); }
   async arrived(o: { n: number; broken: boolean; touched: boolean; late: boolean; caption?: string; drops: number }) {
-    const id = ++this.sayId; await wait(1.8); if (id !== this.sayId) return;
-    if (o.broken) return void this.say(o.late ? 'Too late for the rain to answer. You stopped it.' : 'You stopped it. It will try again.', 5.5);
+    const id = ++this.sayId, first = !this.known; this.known = true; if (first) setTimeout(() => { if (!this.mode) this.bar.classList.add('on'); }, 7500);
+    await wait(1.8); if (id !== this.sayId) return;
+    if (o.broken) return void this.say('You stopped it. The rain will try again.', 5.5);
+    if (o.late) return void this.say('Too late for the rain to make up for it. That scar is yours.', 5.5);
     if (o.touched) return void this.say('You disturbed the water. The drops still falling made up for it.', 5.5);
-    if (o.n === 0) { void this.say(`${o.drops.toLocaleString('en')} raindrops. Each one fell in exactly the right place.`, 4.6); await wait(5.4); if (this.p.phase === 'hold') void this.say('For a blink, their ripples became a lens.', 4); this.known = true; this.bar.classList.add('on'); return; }
+    if (o.n === 0) { void this.say(`${o.drops.toLocaleString('en')} raindrops. Each one fell in exactly the right place.`, 4.6); await wait(5.4); if (this.p.phase === 'hold') void this.say('For a blink, their ripples became a lens.', 4); return; }
     if (o.caption) void this.say(o.caption, 5);
   }
   certainty(v: number | null) { this.sure.classList.toggle('on', v !== null && this.known && !this.mode); if (v !== null) (this.sure.querySelector('b') as HTMLElement).style.transform = `scaleX(${v.toFixed(3)})`; }
   scrubber(on: boolean, nudged = false) { this.time.hidden = !on || !!this.mode; document.body.classList.toggle('timing', on && !this.mode); $('#nudge').textContent = nudged ? 'put them back' : 'nudge every drop'; }
   scrubPos(u: number) { if (!this.scrubbing) this.range.value = String(u); }
-  fallback() { const f = $('#fallback'); f.hidden = false; void f.querySelector('video')!.play().catch(() => 0); for (const s of ['#bar', '#snd', '#sure', '#time', '#say']) $(s).hidden = true; }
+  fallback() { const f = $('#fallback'); f.hidden = false; void f.querySelector('video')!.play().catch(() => 0); for (const s of ['#bar', '#how', '#snd', '#sure', '#time', '#say']) $(s).hidden = true; }
 
   bind(p: Piece) {
     this.p = p; const c = $<HTMLCanvasElement>('#c'), nd = (e: PointerEvent): [number, number] => [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2]; let act: null | 'touch' | 'look' | 'draw' = null, lx = 0, ly = 0;
@@ -41,15 +43,19 @@ export class Ui {
     $('#nudge').addEventListener('click', () => p.nudge());
     this.snd.addEventListener('click', () => this.sound(this.snd.getAttribute('aria-pressed') !== 'true'));
     this.bar.addEventListener('click', e => { const d = (e.target as HTMLElement).dataset.do; if (!d) return; if (!this.soundTouched) this.sound(true); if (d === 'write') this.enter('write'); if (d === 'draw') this.enter('draw'); if (d === 'face') void this.face(); });
-    $('#write').addEventListener('submit', e => { e.preventDefault(); const i = $<HTMLInputElement>('#write input'), v = i.value.trim(); i.blur(); this.leave(); if (v) { p.request(compose(v)); i.value = ''; this.ordered(); } });
+    $('#write').addEventListener('submit', e => { e.preventDefault(); const i = $<HTMLInputElement>('#write input'), v = i.value.trim(); i.blur(); this.leave(); if (v) { p.request(compose(v)); i.value = ''; this.ordered(); this.offer(v); } });
     $('#cancel').addEventListener('click', () => this.leave());
     $('#go').addEventListener('click', () => { if (this.mode === 'draw') { const s = this.strokes.filter(s => s.length); this.leave(); if (s.length) { p.request([strokesPicture(s)]); this.ordered(); } } else if (this.mode === 'face') { const v = $<HTMLVideoElement>('#mirror video'); if (!v.videoWidth) return; const pic = videoPicture(v); this.leave(); p.request([pic]); this.ordered(); } });
     addEventListener('keydown', e => { if (e.key === 'Escape') this.leave(); if ((e.target as HTMLElement).tagName === 'INPUT') return; if (e.key === 'm') this.sound(this.snd.getAttribute('aria-pressed') !== 'true'); if (e.key === 'ArrowLeft') p.scrubAt(p.scrubU - .02); if (e.key === 'ArrowRight') p.scrubAt(p.scrubU + .02); });
     document.addEventListener('visibilitychange', () => { const a = p.rain.ctx; if (a) void (document.hidden ? a.suspend() : a.resume()); });
     addEventListener('resize', () => this.paint());
+    const how = $('#how'), why = $<HTMLElement>('#why'), tell = (on: boolean) => { why.hidden = !on; how.setAttribute('aria-expanded', String(on)); how.textContent = on ? 'Close' : 'How?'; }; how.addEventListener('click', () => tell(!!why.hidden)); c.addEventListener('pointerdown', () => tell(false)); addEventListener('keydown', e => { if (e.key === 'Escape') tell(false); });
+    let sent = ''; try { sent = decodeURIComponent(location.hash.slice(1)).slice(0, 60).trim(); } catch { /* not ours */ } if (sent) p.request(compose(sent));
   }
+  /** A message in the rain can be sent to someone: the link carries the words, and their machine works out the storm. */
+  private offer(v: string) { const b = $('#share'); b.hidden = false; b.textContent = 'Copy link'; const url = location.href.split('#')[0] + '#' + encodeURIComponent(v); b.onclick = async () => { try { await navigator.clipboard.writeText(url); b.textContent = 'Link copied'; } catch { location.hash = encodeURIComponent(v); b.textContent = 'Link is in the address bar'; } setTimeout(() => { b.textContent = 'Copy link'; }, 3000); }; }
   private ordered() { void this.say('The rain is working it out.', 3); }
-  private sound(on: boolean) { this.soundTouched = true; if (on) void this.p.rain.start().catch(() => this.sound(false)); this.p.rain.mute(!on); this.snd.setAttribute('aria-pressed', String(on)); this.snd.textContent = on ? 'sound off' : 'sound on'; }
+  private sound(on: boolean) { this.soundTouched = true; if (on) void this.p.rain.start().catch(() => this.sound(false)); this.p.rain.mute(!on); this.snd.setAttribute('aria-pressed', String(on)); this.snd.textContent = on ? 'Sound: on' : 'Sound: off'; }
   private enter(m: 'write' | 'draw' | 'face') {
     this.leave(); this.mode = m; this.bar.classList.remove('on'); this.scrubber(false); $('#write').hidden = m !== 'write'; $('#act').hidden = m === 'write'; if (m === 'write') { $('#write input').focus(); return; }
     this.p.release(); this.p.drawing = true; void this.say(m === 'draw' ? 'Draw on the floor of the pool.' : 'Look into the water.', 4);

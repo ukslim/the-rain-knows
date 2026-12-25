@@ -1,7 +1,7 @@
 struct Drop { x:f32, y:f32, t:f32, q:f32, r:f32, amul:f32, seed:f32, kind:f32 };  // kind 0 empty, 1 planned, 2 free
 struct Mode { m:u32, n:u32, w:f32, gam:f32, g:f32, k2:f32, W2:f32, pad:f32 };
 struct U { s0:f32, s1:f32, T:f32, lead:f32, lo:u32, count:u32, nm:u32, dir:f32, budget:f32, bump:f32, lam:f32, pairs:u32 };
-struct Ctl { iter:f32, f:f32, err:f32, loss:f32, hits:atomic<u32>, freeN:atomic<u32>, bump:f32, p1:u32 };
+struct Ctl { iter:f32, f:f32, err:f32, loss:f32, hits:atomic<u32>, freeN:atomic<u32>, bump:f32, p1:u32, list:array<u32,1024> };
 const MM:u32 = 96u; const CAP:u32 = 8192u; const PI = 3.14159265359; const REFR = 0.3;
 @group(0) @binding(0) var<uniform> u:U;
 @group(0) @binding(1) var<storage,read> modes:array<Mode>;
@@ -12,7 +12,6 @@ const MM:u32 = 96u; const CAP:u32 = 8192u; const PI = 3.14159265359; const REFR 
 @group(0) @binding(6) var<storage,read_write> tab:array<vec4f>;     // cos/sin tables, [m*CAP+slot]
 @group(0) @binding(7) var<storage,read_write> adam:array<vec4f>;    // [2*i]=m, [2*i+1]=v
 @group(0) @binding(8) var<storage,read_write> ctl:Ctl;
-@group(0) @binding(9) var<storage,read_write> hits:array<u32>;
 
 fn amp(d:Drop)->f32 { return d.q*d.q*d.amul; }
 
@@ -20,7 +19,7 @@ fn amp(d:Drop)->f32 { return d.q*d.q*d.amul; }
 @compute @workgroup_size(64) fn findHits(@builtin(global_invocation_id) id:vec3u) {
   let d = drops[id.x]; if (d.kind < .5) { return; }
   let a = min(u.s0,u.s1); let b = max(u.s0,u.s1);
-  if (d.t > a && d.t <= b) { let h = atomicAdd(&ctl.hits,1u); if (h < 1024u) { hits[h] = id.x; } }
+  if (d.t > a && d.t <= b) { let h = atomicAdd(&ctl.hits,1u); if (h < 1024u) { ctl.list[h] = id.x; } }
 }
 @compute @workgroup_size(64) fn evolve(@builtin(global_invocation_id) id:vec3u) {
   let j = id.x; if (j >= u.nm) { return; }
@@ -28,7 +27,7 @@ fn amp(d:Drop)->f32 { return d.q*d.q*d.amul; }
   let z = state[j]; var o = e*vec2f(z.x*c+z.y*s, z.y*c-z.x*s);
   let n = min(atomicLoad(&ctl.hits),1024u);
   for (var i=0u;i<n;i++) {
-    let d = drops[hits[i]]; let age = u.s1-d.t;
+    let d = drops[ctl.list[i]]; let age = u.s1-d.t;
     let a = -amp(d)*md.g*cos(PI*f32(md.m)*d.x)*cos(PI*f32(md.n)*d.y)*exp(-md.gam*age-.5*d.r*d.r*md.k2);
     o += u.dir*a*vec2f(sin(md.w*age),cos(md.w*age));
   }

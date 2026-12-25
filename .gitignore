@@ -4,3 +4,4 @@ dist
 .venv
 shots/tmp
 .DS_Store
+shots/

@@ -9,7 +9,7 @@ export class Rain {
     this.master = c.createGain(); this.master.gain.value = 0; const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 3;
     const rev = c.createConvolver(); rev.buffer = Rain.chamber(c); const wet = c.createGain(); wet.gain.value = 0.9;
     n.connect(this.master, 0); n.connect(rev, 1); rev.connect(wet).connect(this.master); this.master.connect(comp).connect(c.destination);
-    this.master.gain.setTargetAtTime(this.muted ? 0 : 0.9, c.currentTime, 0.8); this.ctx = c; await c.resume();
+    this.master.gain.setTargetAtTime(this.muted ? 0 : 1.7, c.currentTime, 0.8); this.ctx = c; await c.resume();
   }
   /** Impulse response of a concrete room, about 9 m across: a few hard early reflections, then a dark 3.5 s tail. */
   static chamber(c: BaseAudioContext) {
@@ -23,5 +23,5 @@ export class Rain {
   }
   set(p: { rate: number; density: number; converge: number; hold: number }) { this.node?.port.postMessage(p); }
   splash(pan: number, size: number) { this.node?.port.postMessage({ splash: size, pan }); }
-  mute(m: boolean) { this.muted = m; if (this.ctx && this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.15); }
+  mute(m: boolean) { this.muted = m; if (this.ctx && this.master) this.master.gain.setTargetAtTime(m ? 0 : 1.7, this.ctx.currentTime, 0.15); }
 }

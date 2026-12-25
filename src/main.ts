@@ -3,7 +3,7 @@ import { Pool } from './pool'; import { Renderer, type Shot, type V3 } from './r
 import { Rain } from './audio'; import { Ui } from './ui'; import { CAP } from './phys'; import { clockPicture, imagePicture, textPicture, type Picture } from './pictures';
 
 /** Where the viewer must stand for the picture. The planner bends light for exactly this eye. */
-const HERO: Shot = { eye: [0, 3.5, 1.1], at: [0, -0.62, -0.02], fov: 0.7 };
+const HERO: Shot = { eye: [0, 3.5, 1.1], at: [0, -0.62, 0.14], fov: 0.79 };
 const SPAN = 3.6, DROPS = 4500, AIR = 0.9;
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a: number, b: number, t: number) => a + (b - a) * t, ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
 const mix3 = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)], damp = (r: number, dt: number) => 1 - Math.exp(-r * dt);
@@ -24,6 +24,7 @@ export class Piece {
 
   constructor(private dev: GPUDevice, readonly pool: Pool, readonly ren: Renderer, readonly rain: Rain, readonly ui: Ui) {
     this.worker.onmessage = e => { this.jobs.get(e.data.id)?.(e.data.F); this.jobs.delete(e.data.id); }; pool.budget = 420;
+    this.fall(1.4, 260); const e = dev.createCommandEncoder(); for (let i = 1; i <= 10; i++) pool.advance(e, i * .12); dev.queue.submit([e.finish()]); this.s = 1.2; // it was already raining when you arrived
   }
   private solve(p: Picture) { return new Promise<Float32Array>(r => { const id = ++this.jid, lum = p.lum.slice(); this.jobs.set(id, r); this.worker.postMessage({ id, lum, opts: { eye: HERO.eye, ...p.opts } }, [lum.buffer]); }); }
   /** Ask the rain for something. Whatever it was planning is called off, except drops already in the air. */
@@ -42,7 +43,7 @@ export class Piece {
     Object.assign(this, { T, phase: 'storm', since: 0, horizon: T + 0.01, touches: 0, lateTouch: false, nudged: false, pending: [], err: 1, wide: false }); this.fall(T + 1.6, 520); this.ui.storm(this.count);
   }
   private fall(until: number, perSec: number) {
-    while (this.horizon < until) { this.horizon = Math.max(this.horizon - Math.log(1 - Math.random() * .999) / perSec, this.s + 0.02); if (this.horizon < this.s + AIR && this.wall > 1) continue;
+    while (this.horizon < until) { this.horizon = Math.max(this.horizon - Math.log(1 - Math.random() * .999) / perSec, this.s + 0.02); if (this.horizon < this.s + AIR && this.wall > 0) continue;
       this.pool.addDrop(.01 + .98 * Math.random(), .01 + .98 * Math.random(), this.horizon, 0.014 + 0.016 * Math.random() ** 2, 0.25 + 1.1 * Math.random() ** 2); this.pending.push(this.horizon); }
   }
   release() { if (this.phase !== 'hold') return; this.phase = 'release'; this.since = 0; this.scrub = false; this.ui.scrubber(false); this.pool.plan = null; }
@@ -51,7 +52,7 @@ export class Piece {
   touch(nx: number, ny: number, first: boolean) {
     const p = this.ren.pick(nx, ny); if (!p) { this.lastTouch = null; return false; } const L = this.lastTouch;
     if (!first && L && Math.hypot(p[0] - L[0], p[1] - L[1]) < 0.02) return true; if (this.phase === 'replay') return true; if (this.phase === 'hold') this.release();
-    this.lastTouch = p; this.pool.addDrop(p[0], p[1], this.s + 0.0004, first ? 0.045 : 0.034, first ? 10 : 5); this.rain.splash((p[0] - .5) * 1.4, first ? 1 : .35); this.bump = 1;
+    this.lastTouch = p; this.pool.addDrop(p[0], p[1], this.s + 0.0004, first ? 0.045 : 0.034, first ? 34 : 15); this.rain.splash((p[0] - .5) * 1.4, first ? 1 : .35); this.bump = 1;
     if (this.phase === 'storm') { this.touches++; if (this.T - this.s < 0.8) this.lateTouch = true; } return true;
   }
   look(dx: number, dy: number) { this.yawT = clamp(this.yawT - dx * 2.4, -Math.PI, Math.PI); this.pitchT = clamp(this.pitchT + dy * 1.4, -0.9, 0.5); }
@@ -78,7 +79,7 @@ export class Piece {
     switch (this.phase) {
       case 'drizzle': void this.prepare(); this.fall(this.s + 1.2, this.drawing ? 25 : 210); to = this.s + dt; if (this.solved && !this.drawing && this.since > (this.count ? 1 : 0)) this.begin(); break;
       case 'storm': { const left = this.T - this.s; rate = approach(left); to = this.s + dt * rate; if (to >= this.T - 1e-4) { to = this.T; this.arrive(); } break; }
-      case 'hold': to = this.scrub ? this.s + (this.scrubTo - this.s) * damp(9, dt) : this.T + 0.0022 * Math.sin(this.since * 1.9) * Math.min(1, this.since / 2) * (this.reduced ? 0 : 1); rate = (to - this.s) / dt; this.ui.scrubPos(this.scrubU); if (this.since > this.holdFor && !this.ui.busy) this.release(); break;
+      case 'hold': to = this.scrub ? this.s + (this.scrubTo - this.s) * damp(9, dt) : this.T + 0.0006 * Math.sin(this.since * 1.5) * Math.min(1, this.since / 2) * (this.reduced ? 0 : 1); rate = (to - this.s) / dt; this.ui.scrubPos(this.scrubU); if (this.since > this.holdFor && !this.ui.busy) this.release(); break;
       case 'release': rate = 0.012 + 0.99 * ease(this.since / 3.4) ** 2.6; to = this.s + dt * rate; if (this.since > 3.6) { this.phase = 'drizzle'; this.since = 0; this.count++; } break;
       case 'replay': {
         const back = this.replayDir < 0, end = this.T - SPAN - 0.03, left = back ? this.s - end : this.T - this.s; rate = this.replayDir * (back ? Math.min(2.6, .1 + this.since * 1.6) : Math.min(1.6, 1.6 * approach(left))); to = this.s + rate * dt;
@@ -94,7 +95,7 @@ export class Piece {
     this.rain.set({ rate: this.rate, density: lerp(170, 1000, this.storm), converge: conv, hold: p === 'hold' && !this.nudged ? clamp(1 - Math.abs(left) * 12) : 0 });
     this.ui.certainty(p === 'storm' ? clamp(1 - this.err) : null);
     this.pool.render(enc); const shot = this.camera(dt), h = ease(this.hero);
-    this.ren.draw(enc, shot, { rate: clamp(Math.abs(this.rate), 0, 1.5), s: this.s, time: this.wall, focus: lerp(3.6, 4.55, h), glow: 1, storm: this.storm, exposure: lerp(1.5, 1.12, h), fade: ease(this.wall / 1.6), vignette: lerp(.55, .42, h), bloom: .13 });
+    this.ren.draw(enc, shot, { rate: clamp(Math.abs(this.rate), 0, 1.5), s: this.s, time: this.wall, focus: lerp(3.6, 4.55, h), glow: 1, storm: this.storm, exposure: lerp(2.1, 1.12, h), fade: ease(this.wall / 1.1), vignette: lerp(.55, .42, h), bloom: .13 });
     this.dev.queue.submit([enc.finish()]);
   }
   private arrive() {
@@ -112,8 +113,8 @@ export class Piece {
 
 async function boot() {
   const ui = new Ui(), fail = (why: string) => { console.warn(why); ui.fallback(); }; if (!navigator.gpu) return fail('no WebGPU');
-  const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null); if (!ad || ad.limits.maxStorageBuffersPerShaderStage < 9) return fail('no suitable GPU');
-  const dev = await ad.requestDevice({ requiredLimits: { maxStorageBuffersPerShaderStage: 9 } }).catch(() => null); if (!dev) return fail('no device');
+  const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null); if (!ad || ad.limits.maxStorageBuffersPerShaderStage < 8) return fail('no suitable GPU');
+  const dev = await ad.requestDevice().catch(() => null); if (!dev) return fail('no device');
   dev.onuncapturederror = e => console.error('GPU', e.error.message);
   const pool = new Pool(dev), ren = new Renderer(dev, document.querySelector<HTMLCanvasElement>('#c')!, pool), piece = new Piece(dev, pool, ren, new Rain(), ui); ui.bind(piece); piece.fit(); addEventListener('resize', () => piece.fit());
   void dev.lost.then(i => { piece.paused = true; if (i.reason !== 'destroyed') fail('device lost: ' + i.message); });

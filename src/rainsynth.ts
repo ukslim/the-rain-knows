@@ -5,7 +5,7 @@
  */
 interface Voice { on: boolean; ph: number; f: number; chirp: number; age: number; dec: number; g: number; l: number; r: number; back: boolean; life: number; wet: number }
 const CHORD = [110, 164.81, 220, 277.18, 329.63, 415.3, 493.88, 554.37, 659.26, 830.61, 987.77, 1108.7, 1318.5, 1661.2, 1975.5, 2217.5, 2637, 3322.4];
-const PADF = [55, 110, 164.81, 220, 277.18, 329.63, 493.88, 830.61], PADG = [0.11, .075, .05, .042, .034, .028, .016, .007];
+const PADF = [55, 110, 164.81, 220, 277.18, 329.63, 493.88, 830.61], PADG = [0.05, .055, .055, .055, .05, .045, .032, .02];
 export class RainSynth {
   goal = { rate: 1, density: 200, converge: 0, hold: 0 }; p = { ...this.goal };
   v: Voice[] = Array.from({ length: 96 }, () => ({ on: false, ph: 0, f: 0, chirp: 0, age: 0, dec: 0, g: 0, l: 0, r: 0, back: false, life: 0, wet: .5 }));
@@ -22,7 +22,7 @@ export class RainSynth {
     for (let i = 0; i < 4; i++) this.spawn(1400 + 2600 * r(), 0.05 * s, 0.03, 1, pan + (r() - .5) * .4, .8);
   }
   render(l: Float32Array, r: Float32Array, wl: Float32Array, wr: Float32Array) {
-    const { sr, p, goal: q } = this, n = l.length, k = 1 - Math.exp(-n / sr / 0.05); for (const x of ['rate', 'density', 'converge', 'hold'] as const) p[x] += (q[x] - p[x]) * k;
+    const { sr, p, goal: q } = this, n = l.length, k = 1 - Math.exp(-n / sr / 0.05); for (const x of ['rate', 'density', 'converge', 'hold'] as const) p[x] += (q[x] - p[x]) * (x === 'hold' ? k * .12 : k);
     l.fill(0); r.fill(0); wl.fill(0); wr.fill(0);
     const sp = Math.abs(p.rate), stretch = Math.min(1.6, Math.max(sp, 0.035)), pitch = stretch ** 0.42;
     // individual drops: the audible tip of a much denser storm

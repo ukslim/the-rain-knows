@@ -47,18 +47,18 @@ fn under(ro:vec3f,rd:vec3f,jit:f32)->vec3f{
   var c=vec3f(0.); let dn=clamp(-p.y/DEEP,0.,1.);
   if(p.y<-DEEP+.002){
     let g=.80+.09*(fbm(p.xz*5.)-.5)+.03*(vn(p.xz*60.)-.5); let e=W-max(abs(p.x),abs(p.z));
-    c=vec3f(.98,.97,.93)*g*(pow(max(light(p),vec3f(0.)),vec3f(1.3))*SUN*.50+vec3f(.004,.020,.040)*(1.-.5*exp(-e*7.)));
+    c=vec3f(.98,.97,.93)*g*(pow(max(light(p),vec3f(0.)),vec3f(1.3))*SUN*.50+vec3f(.004,.030,.078)*(1.-.5*exp(-e*7.)));
   } else {
     let u=select(p.x,p.z,abs(p.x)>abs(p.z)); let g=.55+.18*fbm(vec2f(u*2.,p.y*2.)+3.);
     // walls catch the spill of the floor and a grazing rim of sun
     let q=vec3f(p.x*.93,-DEEP,p.z*.93); let spill=textureSampleLevel(caus,samp,(q.xz+W)/(2.*W),0.).rgb;
-    c=g*(SUN*(.035+.22*spill*dn*dn)+vec3f(.004,.020,.042));
+    c=g*(SUN*(.035+.22*spill*dn*dn)+vec3f(.004,.028,.070));
   }
   c*=exp(-ABS*(t+.6*(-p.y)));
   // sunlight hanging in the water: shafts that lean and gather into the picture
   var s=vec3f(0.); let n=14; let dt=t/f32(n);
   for(var i=0;i<n;i++){ let l=(f32(i)+jit)*dt; let q=ro+rd*l; s+=light(q)*exp(-ABS*(l-q.y))*dt; }
-  return c+s*vec3f(.002,.020,.040);
+  return c+s*vec3f(.002,.022,.056);
 }
 fn waterN(p:vec2f)->vec4f{ let s=textureSampleLevel(surf,samp,(p+W)/(2.*W),0.); return vec4f(normalize(vec3f(-s.y,1.,-s.z)),s.x*.1); }
 fn fres(c:f32)->f32{ let x=clamp(1.-c,0.,1.); return .02+.98*x*x*x*x*x; }
@@ -81,7 +81,7 @@ fn world(ro:vec3f,rd:vec3f,jit:f32)->vec3f{
     } else if(max(abs(p.x),abs(p.z))<RX){
       // honed dark stone, wet from the spray
       let edge=r-W; let wet=smoothstep(1.7,.0,edge+.9*(fbm(p.xz*1.7)-.5)); let g=.085+.06*fbm(p.xz*2.3)+.02*vn(p.xz*70.);
-      let j=min(abs(fract(p.x/1.2+.5)-.5),abs(fract(p.z/1.2+.5)-.5))*1.2; let lip=smoothstep(.0,.012,edge);
+      let j=min(abs(fract(p.x/1.2+.5)-.5),abs(fract(p.z/1.2+.5)-.5))*1.2; let foot=t*cam.fov/cam.res.y*2.6/max(-rd.y,.12); let lip=smoothstep(.0,max(.012,foot),edge);
       col=g*mix(1.,.55,wet)*irradiance(p,vec3f(0.,1.,0.))*mix(.5,1.,smoothstep(.002,.006,j));
       let b=(vec2f(vn(p.xz*9.),vn(p.xz*9.+40.))-.5)*mix(.05,.012,wet); let n=normalize(vec3f(b.x,1.,b.y));
       col+=matte(p+vec3f(0.,.002,0.),normalize(reflect(rd,n)*vec3f(1.,1.,1.)+vec3f(0.,.001,0.)))*fres(dot(n,-rd))*mix(.35,1.6,wet);
