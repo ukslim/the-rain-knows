@@ -6,10 +6,17 @@ Judged from full-size frames, not by watching live motion or listening. Tools: t
    at low angles; captions lingering while scrubbing. Fixed: rough reflection, earlier streaking, filtered caustics (mip chain plus
    per-pixel footprint through the refracting surface), captions cleared by scrubbing.
 3. **Short streaks** had blunt ends. Took two attempts: elliptical falloff.
-4. **Clean (A).** Dev build, whole timeline at retina. Developer: light, water and rain hold up at 1:1. Newcomer: rain, slow-down,
+4. **Passed, but see 5.** Dev build, whole timeline at retina. Developer: light, water and rain hold up at 1:1. Newcomer: rain, slow-down,
    face, a sentence that explains it, an invitation to interfere. Nothing found that would noticeably improve the experience.
-5. **Clean (B).** Production build: every interaction, the later pictures, face from mock camera, fallback film, phone portrait,
-   2-minute run at 60 fps. Nothing found that would noticeably improve the experience.
+5. **Not clean (first logged as clean, wrongly).** The phone frames had been captured but not opened. Opened, they showed black
+   stair-stepped outlines all over the storm water, a dark hairline round the lit picture, and a hard-edged patch of reflected
+   skylight. Desktop had them too: pass 4 missed them. Causes: no antialiasing; wave faces turned away from the eye rendered as
+   perfect black mirrors; `light()` faded to nothing exactly at the floor's edge. Fixed: `smoothed` pass between scene and drops,
+   `facing()`, no fade, softer reflection. Also shortened the bead-to-streak change, which could catch a drop looking like a pill.
+   Lesson: a frame nobody opened is not evidence.
+6. **Clean (A).** Dev build after those fixes: whole timeline at retina, plus phone portrait. All frames opened.
+7. **Clean (B).** Rebuilt production site: touch, late touch, nudge, scrub, write, draw, face (mock camera), later pictures,
+   fallback film (re-rendered), phone portrait, 2 minutes at 60 fps (p99 16.8 ms). All frames opened.
 
 Accepted, not flaws: faces are a little mask-like (about 96 half-waves across the pool is all the detail rain can carry);
 a late touch leaves a scar on purpose.

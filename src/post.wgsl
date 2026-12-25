@@ -19,3 +19,15 @@ fn agx(c0:vec3f)->vec3f{ // AgX-style filmic curve: keeps bright caustics from c
   let q=v.uv-.5; c*=1.-P0.a.z*smoothstep(.12,.75,dot(q,q)*1.6); c=agx(c*P0.a.x*P0.b.x);
   c=pow(max(c,vec3f(0.)),vec3f(1./2.2)); let g=fract(sin(dot(v.p.xy+P0.a.w*61.,vec2f(12.9898,78.233)))*43758.5453)-.5; return vec4f(c+g*.011,1.);
 }
+
+// Edge smoothing for the scene before the drops are laid over it (FXAA-style, on tone-compressed colour so bright rims don't win)
+fn sq(uv:vec2f)->vec3f{ let c=max(textureSampleLevel(t0,sm,uv,0.).rgb,vec3f(0.)); return c/(1.+max(c.r,max(c.g,c.b))); }
+fn lu(c:vec3f)->f32{ return sqrt(dot(c,vec3f(.299,.587,.114))); }
+fn unsq(c:vec3f)->vec4f{ return vec4f(c/max(1.-max(c.r,max(c.g,c.b)),1e-3),1.); }
+@fragment fn smoothed(v:V)->@location(0) vec4f{
+  let e=1./vec2f(textureDimensions(t0)); let m=sq(v.uv); let l=lu(m);
+  let nw=lu(sq(v.uv+vec2f(-.5,-.5)*e)); let ne=lu(sq(v.uv+vec2f(.5,-.5)*e)); let sw=lu(sq(v.uv+vec2f(-.5,.5)*e)); let se=lu(sq(v.uv+vec2f(.5,.5)*e));
+  let lo=min(l,min(min(nw,ne),min(sw,se))); let hi=max(l,max(max(nw,ne),max(sw,se))); if(hi-lo<max(.012,hi*.06)){ return unsq(m); }
+  var d=vec2f((sw+se)-(nw+ne),(nw+sw)-(ne+se)); let k=1./(min(abs(d.x),abs(d.y))+max((nw+ne+sw+se)*.03,.004)); d=clamp(d*k,vec2f(-8.),vec2f(8.))*e;
+  let a=.5*(sq(v.uv-d*.1667)+sq(v.uv+d*.1667)); let b=a*.5+.25*(sq(v.uv-d*.5)+sq(v.uv+d*.5)); let lb=lu(b); if(lb<lo||lb>hi){ return unsq(a); } return unsq(b);
+}

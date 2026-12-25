@@ -1,0 +1,5 @@
+// The same few moments on a phone and a desktop, for before/after comparison. usage: node tools/still.mjs <tag>
+import { launch } from './chrome.mjs'; const tag = process.argv[2] ?? 's'; const sl = s => new Promise(r => setTimeout(r, s * 1000));
+for (const [n, w, h] of [['ph', 390, 844], ['dk', 1440, 810]]) { const { browser, page } = await launch(w, h, { dpr: 2 }); const U = f => page.waitForFunction(f, { timeout: 90000, polling: 16 }), S = k => page.screenshot({ path: `shots/tmp/${tag}-${n}-${k}.png` });
+  await page.goto(process.env.URL ?? 'http://localhost:5199/'); await U(() => window.piece); await U(() => piece.phase === 'storm' && piece.T - piece.s < 2.2); await S('storm'); await U(() => piece.phase === 'hold'); await sl(3.5); await S('hold');
+  await U(() => piece.phase === 'release'); await sl(1.6); await S('release'); await U(() => piece.phase === 'storm'); await sl(2.5); await S('storm2'); console.log(n, JSON.stringify(await page.evaluate(() => piece.stats))); await browser.close(); }

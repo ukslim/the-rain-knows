@@ -31,7 +31,7 @@ fn roomHit(ro:vec3f,rd:vec3f)->vec4f{ // exit point of the chamber, face code
 fn matte(ro:vec3f,rd:vec3f)->vec3f{ return chamber(ro,rd,0.); }
 fn chamber(ro:vec3f,rd:vec3f,rough:f32)->vec3f{ // the room without its mirror floor; rough blurs the skylight's edge
   let h=roomHit(ro,rd); let p=h.xyz;
-  if(h.w==1.&&rough>0.){ let e=smoothstep(vec2f(W+rough),vec2f(W-rough),abs(p.xz)); return SKY*(2.0*e.x*e.y+.10); }
+  if(h.w==1.&&rough>0.){ let e=smoothstep(vec2f(W+rough),vec2f(W-rough),abs(p.xz)); return SKY*(2.0*e.x*e.y+.10*min(rough,1.)); }
   if(h.w==1.){ if(max(abs(p.x),abs(p.z))<W){ let e=max(abs(p.x),abs(p.z))/W; return SKY*2.3*(1.-.12*e); }
     let c=concrete(p.xz+vec2f(.9,.67),7.); let r=max(abs(p.x),abs(p.z))-W; return c.x*(irradiance(p,vec3f(0.,-1.,0.))+SKY*.12*exp(-r*5.)); }
   if(h.w==2.){ let c=.10+.06*fbm(p.xz*2.); return c*irradiance(p,vec3f(0.,1.,0.)); }
@@ -40,12 +40,14 @@ fn chamber(ro:vec3f,rd:vec3f,rough:f32)->vec3f{ // the room without its mirror f
 }
 // ---- light under water -----------------------------------------------------------------------------
 fn light(p:vec3f,lod:f32)->vec3f{ // sunlight reaching a point in the pool: flat at the surface, focused at the floor
-  let d=clamp(-p.y/DEEP,0.,1.); let uv=(p.xz+W)/(2.*W); let e=smoothstep(vec2f(-.004),vec2f(.006),uv)*smoothstep(vec2f(-.004),vec2f(.006),1.-uv);
-  return mix(vec3f(1.),textureSampleLevel(caus,samp,uv,lod).rgb,d*d)*e.x*e.y;
+  let d=clamp(-p.y/DEEP,0.,1.); let uv=clamp((p.xz+W)/(2.*W),vec2f(.004),vec2f(.996)); // always inside the box, so no fade at the rim: that drew a hairline
+  return mix(vec3f(1.),textureSampleLevel(caus,samp,uv,lod).rgb,d*d);
 }
 const ABS=vec3f(.21,.06,.03);
+fn facing(n:vec3f,rd:vec3f)->vec3f{ // a face turned from the eye would be hidden by its own crest: lean it back into view
+  let away=dot(n,-rd); return normalize(n-rd*max(.22-away,0.)*smoothstep(.5,-.1,away)); }
 fn landing(eye:vec3f,rd:vec3f)->vec2f{ // floor uv seen along a sight line, through the live surface
-  let p=eye-rd*(eye.y/rd.y); let r=refract(rd,waterN(p.xz).xyz,1./1.333); return ((p+r*(DEEP/-min(r.y,-.05))).xz+W)/(2.*W); }
+  let p=eye-rd*(eye.y/rd.y); let r=refract(rd,facing(waterN(p.xz).xyz,rd),1./1.333); return ((p+r*(DEEP/-min(r.y,-.05))).xz+W)/(2.*W); }
 fn under(ro:vec3f,rd:vec3f,jit:f32,lod:f32)->vec3f{
   let inv=1./rd; let t3=max((vec3f(-W,-DEEP,-W)-ro)*inv,(vec3f(W,.0,W)-ro)*inv); let t=max(min(t3.x,min(t3.y,t3.z)),0.); let p=ro+rd*t;
   var c=vec3f(0.); let dn=clamp(-p.y/DEEP,0.,1.);
@@ -77,9 +79,10 @@ fn world(ro:vec3f,rd:vec3f,jit:f32,px:f32)->vec3f{ // px: angular size of a pixe
   if(rd.y<0.){
     let t=-ro.y/rd.y; var p=ro+rd*t; let r=max(abs(p.x),abs(p.z)); tEnd=t;
     if(r<W){
-      var w=waterN(p.xz); p+=rd*(w.w/rd.y); w=waterN(clamp(p.xz,vec2f(-W),vec2f(W))); let n=w.xyz; p.y=0.;
+      var w=waterN(p.xz); p+=rd*(w.w/rd.y); w=waterN(clamp(p.xz,vec2f(-W),vec2f(W))); p.y=0.;
+      let n=facing(w.xyz,rd);
       let f=fres(max(dot(n,-rd),0.)); var rl=reflect(rd,n); rl.y=max(rl.y,.02);
-      let q=vec3f(p.x,.001,p.z); col=matte(q,normalize(rl))*f;
+      let q=vec3f(p.x,.001,p.z); col=chamber(q,normalize(rl),.4)*f;
       var lod=0.; if(px>0.){ let a=landing(ro,rd); let dx=landing(ro,normalize(rd+cam.right*px))-a; let dy=landing(ro,normalize(rd+cam.up*px))-a; lod=clamp(.5*log2(max(max(dot(dx,dx),dot(dy,dy))*1048576.,1.))-.25,0.,5.); }
       col+=under(vec3f(p.x,-.0005,p.z),refract(rd,n,1./1.333),jit,lod)*(1.-f);
       col*=mix(.55,1.,smoothstep(0.,.02,W-r));

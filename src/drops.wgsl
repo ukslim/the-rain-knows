@@ -32,7 +32,7 @@ fn proj(w:vec3f)->vec3f{ let d=w-cam.eye; let z=dot(d,cam.fwd); return vec3f(dot
   let hs=pow(clamp(dot(n,normalize(vec3f(0.,1.001,0.)-view)),0.,1.),90.); col+=vec3f(1.7,1.5,1.25)*hs*9.; // daylight pours down the shaft: every drop carries a bright cap and a glowing rim
   col+=SKY*.24+vec3f(1.5,1.45,1.35)*.8*pow(clamp(1.-nz,0.,1.),2.2)*(.35+.65*max(n.y,0.));
   // A falling drop is a smear of light, not a glass rod: as time speeds up the lens dissolves into a soft, tapered streak.
-  let streak=smoothstep(.04,.9,v.k.z); let along=clamp((v.uv.y+1.)/(v.k.z+2.),0.,1.);
+  let streak=smoothstep(.02,.38,v.k.z); let along=clamp((v.uv.y+1.)/(v.k.z+2.),0.,1.);
   let ends=pow(max(sin(PI*pow(along,mix(1.,.8,smoothstep(1.,6.,v.k.z)))),0.),mix(1.6,.7,smoothstep(1.,6.,v.k.z)));
   let soft=exp(-3.4*v.uv.x*v.uv.x)*(1.-v.uv.x*v.uv.x)*ends*1.15;
   let glow=SKY*.62+vec3f(1.,.93,.82)*.42; col=mix(col,glow,streak); let a=mix(edge,soft,streak)*v.k.y*mix(1.,1.25,streak);
