@@ -40,3 +40,14 @@ What each must prove:
 - Each drop is a downward pressure impulse only (amplitude >= 0). No hidden forces, no cross-fade, no image texture in the floor.
 - Target surface from a Monge-Ampere fixed point (refraction caustic = image); drops from gradient descent on place, time and size.
 - Images are high-passed (below ~8 half-waves): rain cannot move light across the whole pool.
+
+## 4. Later choices
+- The picture is solved for the viewer's eye position, not for the floor (see the panda in MAKING_OF.md).
+- Planning runs continuously against the real water, so touching it changes the remaining rain. The final 0.9 s is fixed because
+  those drops are already falling in view.
+- Honest simplifications: drops are larger than real rain; waves are linear and band-limited (96 modes per axis); splash droplets are
+  decorative and do not make ripples; damping is stronger than real water; the picture's brightness gets a mild contrast curve.
+- Audio individual plinks are statistical, not matched one-to-one with visible drops (there are ~1,000 a second). Touches are matched.
+- Camera is only opened by the "Your face" button. No microphone: the idea does not need it.
+## 5. Not tested on real devices
+Real camera (mock footage only), Safari/Firefox/Windows/phones, and the sound by ear (spectra and levels only).

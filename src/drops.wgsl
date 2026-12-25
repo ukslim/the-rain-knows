@@ -6,12 +6,12 @@ fn proj(w:vec3f)->vec3f{ let d=w-cam.eye; let z=dot(d,cam.fwd); return vec3f(dot
 @vertex fn vs(@builtin(vertex_index) vi:u32,@builtin(instance_index) ii:u32)->V{
   var v:V; v.p=vec4f(0.,0.,2.,1.); let part=ii%CROWN; let d=drops[ii/CROWN]; if(d.kind<.5){return v;}
   let dt=d.t-cam.s; let xz=vec2f(d.x,d.y)*2.*W-W; let size=.0062*pow(clamp(d.q*d.q*(select(1.,8.,d.kind<1.5)),.12,2.4),.33)*(d.r/.022);
-  var a:vec3f; var b:vec3f; var r=size*mix(1.,.5,smoothstep(0.,.6,cam.rate)); var alpha=1.; let shutter=cam.rate*.030;
+  var a:vec3f; var b:vec3f; var r=size*mix(1.,.46,smoothstep(0.,.6,cam.rate)); var alpha=1.; let shutter=cam.rate*.030;
   if(part==0u){ if(dt<0.||dt*FALL>RY-.02){return v;} a=vec3f(xz.x,dt*FALL,xz.y); b=a+vec3f(0.,FALL*shutter,0.); }
   else { // crown of spray thrown up by the impact, a pure function of time so it un-splashes too
     let age=-dt; if(age<=0.||age>.42){return v;} let f=f32(part); let s=fract(d.seed*vec3f(17.3,91.7,53.1)*(f+.37)); let an=6.2832*(f/6.+d.seed+.1*s.x);
     let vy=.55+1.15*s.y*(d.r/.022); let vr=.18+.35*s.z; let y=vy*age-4.905*age*age; if(y<0.){return v;}
-    a=vec3f(xz.x+cos(an)*vr*age,y,xz.y+sin(an)*vr*age); b=a-vec3f(cos(an)*vr,vy-9.81*age,sin(an)*vr)*shutter; r=size*(.16+.24*s.x); }
+    a=vec3f(xz.x+cos(an)*vr*age,y,xz.y+sin(an)*vr*age); b=a-vec3f(cos(an)*vr,vy-9.81*age,sin(an)*vr)*shutter; r=size*(.14+.2*s.x); }
   let pa=proj(a); let pb=proj(b); if(pa.z<.06||pb.z<.06){return v;}
   let px=2./(cam.res.y); let rs=r/(pa.z*cam.fov); let coc=abs(1./pa.z-1./cam.focus)*.0085/cam.fov; let R=max(rs+coc,px*.55);
   alpha=(rs*rs)/(R*R);
@@ -31,6 +31,9 @@ fn proj(w:vec3f)->vec3f{ let d=w-cam.eye; let z=dot(d,cam.fwd); return vec3f(dot
   let f=fres(nz); var col=world(v.c,normalize(r2),.5)*(1.-f)+matte(v.c,reflect(view,n))*f;
   let hs=pow(clamp(dot(n,normalize(vec3f(0.,1.001,0.)-view)),0.,1.),90.); col+=vec3f(1.7,1.5,1.25)*hs*9.; // daylight pours down the shaft: every drop carries a bright cap and a glowing rim
   col+=SKY*.24+vec3f(1.5,1.45,1.35)*.8*pow(clamp(1.-nz,0.,1.),2.2)*(.35+.65*max(n.y,0.));
-  let streak=smoothstep(.5,6.,v.k.z); col*=1.+1.9*streak; let a=edge*v.k.y*mix(1.,.55,streak)*mix(1.,.35+.65*clamp(v.uv.y/max(v.k.z,.01),0.,1.),streak);
+  // A falling drop is a smear of light, not a glass rod: as time speeds up the lens dissolves into a soft, tapered streak.
+  let streak=smoothstep(.35,3.,v.k.z); let along=clamp((v.uv.y+1.)/(v.k.z+2.),0.,1.);
+  let soft=exp(-3.6*v.uv.x*v.uv.x)*pow(max(sin(PI*pow(along,.8)),0.),.7)*smoothstep(1.,.7,abs(v.uv.x));
+  let glow=SKY*.62+vec3f(1.,.93,.82)*.42; col=mix(col,glow,streak); let a=mix(edge,soft,streak)*v.k.y*mix(1.,1.25,streak);
   return clamp(vec4f(col,1.)*a,vec4f(0.),vec4f(20.));
 }

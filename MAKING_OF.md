@@ -15,3 +15,16 @@
   sight line through the water too (exact Snell, fixed-point inverse). The rain knows where you are standing.
 - `notes/hero-v1.png`: first good hero frame.
 - Rewind is exact, not recorded: every wave mode is rotated backwards and each drop's ripple subtracted at its moment of impact.
+- `notes/first-full-run.png`, `notes/filmstrip.png`: chaos -> webs of light -> face -> dissolve.
+- `notes/scar.png`: accident worth keeping. A finger dragged through the water in the last half second is too late for the rain to
+  cancel, so it leaves a chain of light across the digits. It got its own caption.
+- `notes/face-from-dark-footage.png`: from mock webcam footage that is nearly black and full of noise.
+- `notes/sound-spectrogram.png`: the rain's random chirps bend onto the notes of a chord as the moment arrives, hang, then scatter.
+- "Nudge every drop": the same storm with each landing shifted by up to 1/50 s. No picture at all. Then it is put back.
+- Rain streaks first looked like glass test tubes; a moving drop is a smear, so the lens now dissolves into a streak with speed.
+
+## Numbers (M4 Pro, Chrome 159, headless)
+- 4,500 drops x 4 unknowns each, 7,323 wave modes, ~170 planning rounds/s alongside rendering
+- 60 fps at 2733x1537. 7-minute soak, 19 pictures: median 16.7 ms, 99th percentile 16.8 ms, JS heap flat at ~4-6 MB
+  (four ~0.8 s stalls, each right after the test harness took a screenshot)
+- First picture about 9.5 s after page load. 22 KB of gzipped JavaScript, no runtime libraries.
