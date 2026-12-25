@@ -1,0 +1,42 @@
+# Decisions
+
+## 1. The shortlist (2026-12-25)
+
+| # | Idea | Verdict |
+|---|------|---------|
+| 1 | **Conspiring rain.** Rain falls on a pool. Every drop's place, time and size has been solved for, so that for a tenth of a second the ripples act as one lens and sunlight on the pool floor becomes a picture: yours. Then it dissolves. | **Prototype A** |
+| 2 | **Shadow sculpture.** Floating rubble whose shadows from three directions are three pictures you choose. | **Prototype B** |
+| 3 | **Draw a bell.** Draw any outline; its true vibration modes are solved and you can strike it. | **Prototype C** |
+| 4 | Magic window: rippled glass focusing light into an image (static). | Subsumed by 1, which adds time, causality and touch |
+| 5 | Quine world: a scene drawn with its own editable source. | Programmers only |
+| 6 | Head-tracked window into the screen. | Known since 2007; dead if the camera is denied |
+| 7 | Marbles that settle into a portrait. | Viral cliche, and it cheats (colours assigned afterwards) |
+| 8 | Moire cinema: sliding bars animate a still. | Known toy |
+| 9 | One-pixel camera reconstructing you from flicker. | Needs explaining |
+| 10 | Time-reversed room: your voice re-gathers from its echoes. | Audio only |
+| 11 | Portal between two browser windows. | Went viral already |
+| 12 | Sand that remembers footsteps and replays them. | Pretty, not impossible-looking |
+| 13 | Origami: a flat sheet that folds into your drawing. | General crease solving looks unconvincing |
+| 14 | String art of your face. | Done a lot |
+| 15 | A pendulum forest that resynchronises into writing. | Same trick as 1, weaker setting |
+| 16 | A typeface where each letter is a working machine. | Charming, not astonishing |
+| 17 | A clock whose shadows tell the story of the day. | Slow burn, fails the 10-second test |
+
+Why these three: each is an *inverse* problem. The viewer sees the accident first and the intention second.
+What each must prove:
+- A: can a plausible number of ordinary, downward-hitting drops encode a recognisable picture, and be solved in seconds?
+- B: do three arbitrary silhouettes stay legible, and does the rubble still look like rubble?
+- C: does an arbitrary outline sound like a real object, solved in about a second?
+
+## 2. Winner: conspiring rain
+- B (shadow sculpture) works in ~4 s but is a known art form (Mitra & Pauly 2009) and the rubble looks contrived. See proto/b.
+- C (draw a bell) solves in 0.05 s and is accurate to 2%, but a lay listener hears "a clang". See proto/c.
+- A: 3,000-7,000 strictly downward drops reproduce a painting on the pool floor. 40 ms before and after, the same
+  water is indistinguishable from random rain. Nobody on the team (me) expected it to look that good. See proto/a.
+
+## 3. Physics model
+- Square cistern 2.4 m wide, 1.2 m deep, reflecting walls -> cosine modes. Real gravity-capillary dispersion.
+- Every mode evolves analytically, so there is no time-step error and time can run backwards.
+- Each drop is a downward pressure impulse only (amplitude >= 0). No hidden forces, no cross-fade, no image texture in the floor.
+- Target surface from a Monge-Ampere fixed point (refraction caustic = image); drops from gradient descent on place, time and size.
+- Images are high-passed (below ~8 half-waves): rain cannot move light across the whole pool.

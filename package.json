@@ -1,0 +1,1 @@
+{"name":"anything","private":true,"version":"0.1.0","type":"module","scripts":{"dev":"vite --port 5199 --strictPort","build":"tsc --noEmit && vite build","preview":"vite preview --port 5198 --strictPort"},"devDependencies":{"@webgpu/types":"^0.1.74","puppeteer-core":"^26.3.0","typescript":"^7.1.2","vite":"^8.4.6"}}

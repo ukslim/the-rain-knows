@@ -1,0 +1,6 @@
+node_modules
+dist
+.chrome-profile
+.venv
+shots/tmp
+.DS_Store
